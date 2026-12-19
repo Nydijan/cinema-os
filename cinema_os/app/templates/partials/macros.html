@@ -1,0 +1,8 @@
+{% macro meta(m, all_genres=False) -%}
+{%- set parts = [] -%}
+{%- if m.year %}{% set _ = parts.append(m.year|string) %}{% endif -%}
+{%- if m.runtime %}{% set _ = parts.append(m.runtime|runtime) %}{% endif -%}
+{%- if m.genres %}{% set _ = parts.append((m.genres if all_genres else m.genres[:2])|join(' · ')) %}{% endif -%}
+{%- if m.rating %}{% set _ = parts.append('★ %.1f'|format(m.rating)) %}{% endif -%}
+<div class="meta">{% for p in parts %}{% if not loop.first %}<span class="dot"></span>{% endif %}<span>{{ p }}</span>{% endfor %}</div>
+{%- endmacro %}

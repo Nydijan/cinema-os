@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import meta %}
+{% block content %}
+{% if featured %}
+<section class="hero{{ '' if featured.backdrop_path else ' nobg' }}">
+  {% if featured.backdrop_path %}<div class="bg" style="background-image:url('{{ poster(featured.backdrop_path, 'w1280') }}')"></div>{% endif %}
+  <div class="content">
+    <div class="eyebrow">Zuletzt hinzugefügt</div>
+    <h1>{{ featured.title }}</h1>
+    {{ meta(featured) }}
+    {% if featured.overview %}<p>{{ featured.overview }}</p>{% endif %}
+    <a class="btn gold" href="{{ base }}/film/{{ featured.id }}">Zum Film</a>
+  </div>
+</section>
+{% endif %}
+<div class="wrap">
+  {% if not featured %}
+  <div class="empty">
+    <h2>Willkommen im Cinema OS</h2>
+    <p>Noch keine Filme in der Sammlung.</p>
+    <a class="btn gold" href="{{ base }}/hinzufuegen">Ersten Film hinzufügen</a>
+  </div>
+  {% else %}
+  <div class="stats">
+    <div class="stat hl"><b>{{ stats.movies }}</b><span>Filme</span></div>
+    <div class="stat"><b>{{ stats.uhd }}</b><span>in 4K</span></div>
+    <div class="stat"><b>{{ stats.unwatched }}</b><span>ungesehen</span></div>
+    <div class="stat"><b>{{ stats.apple }}</b><span>Apple TV</span></div>
+    <div class="stat"><b>{{ stats.amazon }}</b><span>Prime Video</span></div>
+    {% if stats.pending %}<a class="stat" href="{{ base }}/sammlung"><b style="color:var(--gold-2)">{{ stats.pending }}</b><span>zu prüfen</span></a>{% endif %}
+  </div>
+  <h2>Neu in der Sammlung</h2>
+  <div class="row">{% for m in recent %}{% include "partials/poster.html" %}{% endfor %}</div>
+  {% endif %}
+</div>
+{% endblock %}

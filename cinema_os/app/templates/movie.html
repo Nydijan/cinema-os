@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import meta %}
+{% block title %}{{ m.title }} · Cinema OS{% endblock %}
+{% block content %}
+<section class="hero slim{{ '' if m.backdrop_path else ' nobg' }}">
+  {% if m.backdrop_path %}<div class="bg" style="background-image:url('{{ poster(m.backdrop_path, 'w1280') }}')"></div>{% endif %}
+</section>
+<div class="wrap">
+  <div class="detail">
+    <div>
+      <div class="pimg">{% if m.poster_path %}<img src="{{ poster(m.poster_path, 'w500') }}" alt="{{ m.title }}">{% else %}<div class="poster"><div class="noimg" style="aspect-ratio:2/3">{{ m.title }}</div></div>{% endif %}</div>
+    </div>
+    <div class="info">
+      <h1>{{ m.title }}</h1>
+      {% if m.original_title and m.original_title != m.title %}<div class="orig">{{ m.original_title }}</div>{% endif %}
+      {{ meta(m, True) }}
+      {% if m.overview %}<p class="ov">{{ m.overview }}</p>{% endif %}
+      <dl class="facts">
+        {% if m.director %}<dt>Regie</dt><dd>{{ m.director }}</dd>{% endif %}
+        {% if m.cast %}<dt>Besetzung</dt><dd>{{ m.cast[:6]|join(', ') }}</dd>{% endif %}
+        {% if m.collection_name %}<dt>Filmreihe</dt><dd>{{ m.collection_name }}</dd>{% endif %}
+      </dl>
+      <div class="actions">
+        <form method="post" action="{{ base }}/film/{{ m.id }}/gesehen">
+          <button class="btn {{ 'gold' if not m.watched }}">{{ 'Als gesehen markieren' if not m.watched else '✓ Gesehen' }}</button>
+        </form>
+        {% if m.tmdb_id %}<a class="btn ghost" target="_blank" rel="noopener" href="https://www.themoviedb.org/movie/{{ m.tmdb_id }}">TMDB</a>{% endif %}
+      </div>
+
+      <div class="panel">
+        <h2>{{ m.editions|length }} {{ 'Version' if m.editions|length == 1 else 'Versionen' }}</h2>
+        <div class="editions">
+          {% for e in m.editions %}
+          <div class="edition">
+            <div>
+              <span class="src">{{ SOURCES.get(e.source, e.source) }}</span>
+              {% if e.kind != 'kauf' %}<span class="badge {{ e.kind }}">{{ KINDS[e.kind] }}</span>{% endif %}
+              {% if e.cut %}<span class="muted small"> · {{ e.cut }}</span>{% endif %}
+              <div class="tech">
+                {% if e.video %}<span class="badge {{ 'k4' if e.video == '4K' }}">{{ e.video }}</span>{% endif %}
+                {% if e.hdr %}<span class="badge">{{ e.hdr }}</span>{% endif %}
+                {% if e.audio %}<span class="badge">{{ e.audio }}</span>{% endif %}
+                {% if e.steelbook %}<span class="badge">Steelbook</span>{% endif %}
+                {% if e.price is not none %}<span class="muted small">{{ e.price|euro }}</span>{% endif %}
+                {% if e.purchase_date %}<span class="muted small">· {{ e.purchase_date|datum }}</span>{% endif %}
+              </div>
+            </div>
+            <form method="post" action="{{ base }}/film/{{ m.id }}/ausgabe/{{ e.id }}/loeschen"
+                  onsubmit="return confirm('Diese Version entfernen?')">
+              <button class="btn sm danger">Entfernen</button>
+            </form>
+          </div>
+          {% endfor %}
+        </div>
+        <details style="margin-top:18px">
+          <summary>+ Weitere Version hinzufügen</summary>
+          <form method="post" action="{{ base }}/film/{{ m.id }}/ausgabe" class="form-grid">
+            <label>Quelle<select name="source">{% for k, v in SOURCES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+            <label>Art<select name="kind">{% for k, v in KINDS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+            <label>Bild<select name="video"><option value="">–</option><option>4K</option><option>HD</option><option>SD</option></select></label>
+            <label>HDR<select name="hdr"><option value="">–</option><option>Dolby Vision</option><option>HDR10+</option><option>HDR10</option></select></label>
+            <label>Ton<select name="audio"><option value="">–</option><option>Dolby Atmos</option><option>DTS:X</option><option>DTS-HD MA</option><option>Dolby Digital Plus</option><option>Dolby Digital 5.1</option><option>Stereo</option></select></label>
+            <label>Fassung<input name="cut" placeholder="z. B. Director's Cut"></label>
+            <label>Preis<input name="price" inputmode="decimal" placeholder="0,00"></label>
+            <label>Kaufdatum<input type="date" name="purchase_date"></label>
+            <label class="chk" style="align-self:end"><input type="checkbox" name="steelbook" value="1"> Steelbook</label>
+            <div style="align-self:end"><button class="btn gold">Speichern</button></div>
+          </form>
+        </details>
+      </div>
+
+      {% if m.trailer_key %}
+      <div class="panel">
+        <h2>Trailer</h2>
+        <iframe class="trailer" loading="lazy" src="https://www.youtube-nocookie.com/embed/{{ m.trailer_key }}"
+                allow="encrypted-media; picture-in-picture" allowfullscreen></iframe>
+      </div>
+      {% endif %}
+
+      <form method="post" action="{{ base }}/film/{{ m.id }}/loeschen" style="margin-top:30px"
+            onsubmit="return confirm('{{ m.title }} mit allen Versionen aus der Sammlung löschen?')">
+        <button class="btn sm danger">Film löschen</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

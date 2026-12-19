@@ -1,0 +1,27 @@
+{% if error %}<div class="notice err" style="margin-top:18px">{{ error }}</div>{% endif %}
+{% if q and not results and not error %}<p class="muted" style="margin-top:18px">Keine Treffer für „{{ q }}“.</p>{% endif %}
+<div class="results">
+  {% for r in results %}
+  <div class="result">
+    {% if r.poster %}<img src="{{ r.poster }}" alt="" loading="lazy">{% else %}<div class="ph"></div>{% endif %}
+    <div>
+      <h3>{{ r.title }} {% if r.year %}<span class="muted" style="font-family:var(--body);font-size:.9rem">({{ r.year }})</span>{% endif %}</h3>
+      {% if r.overview %}<p>{{ r.overview }}</p>{% endif %}
+      {% if r.owned_id %}
+        <span class="badge k4">Schon in der Sammlung</span>
+        <a class="btn sm" href="{{ base }}/film/{{ r.owned_id }}">Öffnen</a>
+      {% endif %}
+      <form method="post" action="{{ base }}/hinzufuegen" style="{{ 'margin-top:10px' if r.owned_id }}">
+        <input type="hidden" name="tmdb_id" value="{{ r.tmdb_id }}">
+        <input type="hidden" name="title" value="{{ r.title }}">
+        <input type="hidden" name="year" value="{{ r.year or '' }}">
+        <select name="source">{% for k, v in SOURCES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+        <select name="kind">{% for k, v in KINDS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+        <select name="video"><option value="">Bild</option><option>4K</option><option>HD</option><option>SD</option></select>
+        <input name="price" placeholder="Preis" inputmode="decimal">
+        <button class="btn sm gold">{{ 'Version hinzufügen' if r.owned_id else 'Hinzufügen' }}</button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+</div>

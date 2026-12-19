@@ -1,0 +1,133 @@
+"""Sensoren in Home Assistant über MQTT Discovery."""
+import json
+import logging
+import os
+import threading
+
+import httpx
+
+log = logging.getLogger("cinema_os.mqtt")
+
+STATE_TOPIC = "cinema_os/state"
+AVAIL_TOPIC = "cinema_os/status"
+DEVICE = {
+    "identifiers": ["cinema_os"],
+    "name": "Cinema OS",
+    "manufacturer": "Cinema OS",
+    "model": "Home-Assistant-App",
+}
+SENSORS = {
+    "movies": ("Filme", "mdi:movie-open", "Filme"),
+    "apple_movies": ("Apple-Käufe", "mdi:apple", "Filme"),
+    "prime_movies": ("Prime-Käufe", "mdi:amazon", "Filme"),
+    "physical_movies": ("Discs", "mdi:disc", "Filme"),
+    "4k_movies": ("4K-Filme", "mdi:ultra-high-definition", "Filme"),
+    "unwatched_movies": ("Ungesehen", "mdi:eye-off", "Filme"),
+    "pending_imports": ("Zu prüfen", "mdi:inbox-arrow-down", None),
+    "collection_value": ("Sammlungswert", "mdi:cash", "€"),
+    "latest_movie": ("Letzter Filmkauf", "mdi:new-box", None),
+}
+
+
+def supervisor_mqtt() -> dict | None:
+    """Zugangsdaten des Mosquitto-Brokers vom Supervisor holen."""
+    token = os.environ.get("SUPERVISOR_TOKEN")
+    if not token:
+        return None
+    try:
+        r = httpx.get("http://supervisor/services/mqtt", timeout=5,
+                      headers={"Authorization": f"Bearer {token}"})
+        r.raise_for_status()
+        return r.json().get("data")
+    except (httpx.HTTPError, ValueError) as e:
+        log.info("Kein MQTT-Dienst verfügbar: %s", e)
+        return None
+
+
+def state_payload(stats: dict) -> dict:
+    return {
+        "movies": stats["movies"],
+        "apple_movies": stats["apple"],
+        "prime_movies": stats["amazon"],
+        "physical_movies": stats["physical"],
+        "4k_movies": stats["uhd"],
+        "unwatched_movies": stats["unwatched"],
+        "pending_imports": stats["pending"],
+        "collection_value": stats["value"],
+        "latest_movie": stats["latest_title"] or "–",
+        "latest_source": stats["latest_source"],
+    }
+
+
+def discovery_messages() -> list[tuple[str, dict]]:
+    msgs = []
+    for key, (name, icon, unit) in SENSORS.items():
+        cfg = {
+            "name": name,
+            "unique_id": f"cinema_os_{key}",
+            "default_entity_id": f"sensor.cinema_os_{key}",
+            "state_topic": STATE_TOPIC,
+            "value_template": "{{ value_json['%s'] }}" % key,
+            "availability_topic": AVAIL_TOPIC,
+            "icon": icon,
+            "device": DEVICE,
+        }
+        if unit:
+            cfg["unit_of_measurement"] = unit
+            cfg["state_class"] = "measurement"
+        if key == "collection_value":
+            cfg["device_class"] = "monetary"
+            cfg.pop("state_class")
+        if key == "latest_movie":
+            cfg["json_attributes_topic"] = STATE_TOPIC
+            cfg["json_attributes_template"] = "{{ {'anbieter': value_json.latest_source} | tojson }}"
+        msgs.append((f"homeassistant/sensor/cinema_os/{key}/config", cfg))
+    return msgs
+
+
+class Publisher:
+    def __init__(self):
+        self.client = None
+        self.ready = threading.Event()
+        self._last = None
+
+    def start(self, stats_fn):
+        creds = supervisor_mqtt()
+        if not creds:
+            return
+        import paho.mqtt.client as mqtt
+
+        c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="cinema_os")
+        if creds.get("username"):
+            c.username_pw_set(creds["username"], creds.get("password"))
+        c.will_set(AVAIL_TOPIC, "offline", retain=True)
+
+        def on_connect(client, *_):
+            for topic, cfg in discovery_messages():
+                client.publish(topic, json.dumps(cfg), retain=True)
+            client.publish(AVAIL_TOPIC, "online", retain=True)
+            self.ready.set()
+            self.publish(stats_fn())
+            log.info("MQTT verbunden, %d Sensoren angemeldet", len(SENSORS))
+
+        c.on_connect = on_connect
+        try:
+            c.connect_async(creds["host"], int(creds.get("port", 1883)))
+            c.loop_start()
+            self.client = c
+        except Exception as e:  # noqa: BLE001 – Sensoren sind optional
+            log.warning("MQTT-Verbindung fehlgeschlagen: %s", e)
+
+    def publish(self, stats: dict):
+        if not self.client or not self.ready.is_set():
+            return
+        payload = json.dumps(state_payload(stats))
+        if payload != self._last:
+            self.client.publish(STATE_TOPIC, payload, retain=True)
+            self._last = payload
+
+    def stop(self):
+        if self.client:
+            self.client.publish(AVAIL_TOPIC, "offline", retain=True)
+            self.client.loop_stop()
+            self.client.disconnect()

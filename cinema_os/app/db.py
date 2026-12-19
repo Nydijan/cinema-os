@@ -1,0 +1,257 @@
+"""SQLite-Datenbank: ein Film hat beliebig viele Ausgaben (Kauf, Leihe, Disc)."""
+import json
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+
+SCHEMA_VERSION = 1
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS movies (
+    id INTEGER PRIMARY KEY,
+    tmdb_id INTEGER UNIQUE,
+    title TEXT NOT NULL,
+    original_title TEXT,
+    year INTEGER,
+    runtime INTEGER,
+    overview TEXT,
+    genres TEXT DEFAULT '[]',
+    director TEXT,
+    cast TEXT DEFAULT '[]',
+    poster_path TEXT,
+    backdrop_path TEXT,
+    collection_name TEXT,
+    rating REAL,
+    trailer_key TEXT,
+    watched INTEGER DEFAULT 0,
+    added_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS editions (
+    id INTEGER PRIMARY KEY,
+    movie_id INTEGER NOT NULL REFERENCES movies(id) ON DELETE CASCADE,
+    source TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'kauf',
+    purchase_date TEXT,
+    price REAL,
+    order_id TEXT,
+    store_id TEXT,
+    video TEXT,
+    hdr TEXT,
+    audio TEXT,
+    cut TEXT,
+    steelbook INTEGER DEFAULT 0,
+    deep_link TEXT,
+    note TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_editions_movie ON editions(movie_id);
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+"""
+
+SOURCES = {
+    "apple": "Apple TV",
+    "amazon": "Prime Video",
+    "uhd": "UHD Blu-ray",
+    "bluray": "Blu-ray",
+    "dvd": "DVD",
+    "other": "Sonstige",
+}
+KINDS = {"kauf": "Kauf", "leihe": "Leihe", "offen": "Kauf oder Leihe offen"}
+DIGITAL = {"apple", "amazon"}
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+class Database:
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.conn() as c:
+            c.executescript(SCHEMA)
+            c.execute("INSERT OR IGNORE INTO meta VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
+
+    @contextmanager
+    def conn(self):
+        c = sqlite3.connect(self.path)
+        c.row_factory = sqlite3.Row
+        c.execute("PRAGMA foreign_keys = ON")
+        try:
+            yield c
+            c.commit()
+        finally:
+            c.close()
+
+    # ---------- Filme ----------
+    def add_movie(self, data: dict) -> int:
+        """Legt einen Film an oder gibt die ID eines vorhandenen (gleiche TMDB-ID) zurück."""
+        with self.conn() as c:
+            if data.get("tmdb_id"):
+                row = c.execute("SELECT id FROM movies WHERE tmdb_id=?", (data["tmdb_id"],)).fetchone()
+                if row:
+                    return row["id"]
+            ts = now()
+            cur = c.execute(
+                """INSERT INTO movies (tmdb_id, title, original_title, year, runtime, overview, genres,
+                   director, cast, poster_path, backdrop_path, collection_name, rating, trailer_key,
+                   added_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    data.get("tmdb_id"), data["title"], data.get("original_title"), data.get("year"),
+                    data.get("runtime"), data.get("overview"), json.dumps(data.get("genres") or []),
+                    data.get("director"), json.dumps(data.get("cast") or []), data.get("poster_path"),
+                    data.get("backdrop_path"), data.get("collection_name"), data.get("rating"),
+                    data.get("trailer_key"), ts, ts,
+                ),
+            )
+            return cur.lastrowid
+
+    def get_movie(self, movie_id: int) -> dict | None:
+        with self.conn() as c:
+            row = c.execute("SELECT * FROM movies WHERE id=?", (movie_id,)).fetchone()
+            if not row:
+                return None
+            movie = _movie(row)
+            movie["editions"] = [dict(e) for e in c.execute(
+                "SELECT * FROM editions WHERE movie_id=? ORDER BY created_at", (movie_id,))]
+            return movie
+
+    def delete_movie(self, movie_id: int) -> None:
+        with self.conn() as c:
+            c.execute("DELETE FROM movies WHERE id=?", (movie_id,))
+
+    def toggle_watched(self, movie_id: int) -> None:
+        with self.conn() as c:
+            c.execute("UPDATE movies SET watched = 1 - watched, updated_at=? WHERE id=?", (now(), movie_id))
+
+    def list_movies(self, q: str = "", genre: str = "", source: str = "", sort: str = "added",
+                    only_owned: bool = False) -> list[dict]:
+        sql = """SELECT m.*, GROUP_CONCAT(DISTINCT e.source) AS sources,
+                        MAX(CASE WHEN e.video='4K' THEN 1 ELSE 0 END) AS has_4k,
+                        MAX(CASE WHEN e.kind='kauf' THEN 1 ELSE 0 END) AS owned
+                 FROM movies m LEFT JOIN editions e ON e.movie_id = m.id"""
+        where, args = [], []
+        if q:
+            where.append("(m.title LIKE ? OR m.original_title LIKE ? OR m.director LIKE ? OR m.cast LIKE ?)")
+            args += [f"%{q}%"] * 4
+        if genre:
+            where.append("m.genres LIKE ?")
+            args.append(f'%"{genre}"%')
+        if source:
+            where.append("m.id IN (SELECT movie_id FROM editions WHERE source=?)")
+            args.append(source)
+        if only_owned:
+            where.append("m.id IN (SELECT movie_id FROM editions WHERE kind!='leihe')")
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        sql += " GROUP BY m.id ORDER BY " + {
+            "title": "m.title COLLATE NOCASE",
+            "year": "m.year DESC, m.title",
+            "rating": "m.rating DESC",
+            "runtime": "m.runtime DESC",
+        }.get(sort, "m.added_at DESC")
+        with self.conn() as c:
+            out = []
+            for row in c.execute(sql, args):
+                m = _movie(row)
+                m["sources"] = [s for s in (row["sources"] or "").split(",") if s]
+                m["has_4k"] = bool(row["has_4k"])
+                out.append(m)
+            return out
+
+    def genres(self) -> list[str]:
+        found = set()
+        with self.conn() as c:
+            for (g,) in c.execute("SELECT genres FROM movies"):
+                found.update(json.loads(g or "[]"))
+        return sorted(found)
+
+    # ---------- Ausgaben ----------
+    def add_edition(self, movie_id: int, data: dict) -> int:
+        with self.conn() as c:
+            cur = c.execute(
+                """INSERT INTO editions (movie_id, source, kind, purchase_date, price, order_id, store_id,
+                   video, hdr, audio, cut, steelbook, deep_link, note, created_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    movie_id, data.get("source", "other"), data.get("kind", "kauf"),
+                    data.get("purchase_date") or None, data.get("price"), data.get("order_id") or None,
+                    data.get("store_id") or None, data.get("video") or None, data.get("hdr") or None,
+                    data.get("audio") or None, data.get("cut") or None, int(bool(data.get("steelbook"))),
+                    data.get("deep_link") or None, data.get("note") or None, now(),
+                ),
+            )
+            c.execute("UPDATE movies SET updated_at=? WHERE id=?", (now(), movie_id))
+            return cur.lastrowid
+
+    def delete_edition(self, edition_id: int) -> None:
+        with self.conn() as c:
+            c.execute("DELETE FROM editions WHERE id=?", (edition_id,))
+
+    # ---------- Auswertung ----------
+    def stats(self) -> dict:
+        with self.conn() as c:
+            one = lambda sql, *a: c.execute(sql, a).fetchone()[0]
+            owned = "SELECT DISTINCT movie_id FROM editions WHERE kind!='leihe'"
+            latest = c.execute(
+                """SELECT m.id, m.title, e.source FROM editions e JOIN movies m ON m.id=e.movie_id
+                   WHERE e.kind!='leihe' ORDER BY COALESCE(e.purchase_date, e.created_at) DESC,
+                   e.id DESC LIMIT 1""").fetchone()
+            return {
+                "movies": one(f"SELECT COUNT(*) FROM ({owned})"),
+                "apple": one("SELECT COUNT(DISTINCT movie_id) FROM editions WHERE source='apple' AND kind!='leihe'"),
+                "amazon": one("SELECT COUNT(DISTINCT movie_id) FROM editions WHERE source='amazon' AND kind!='leihe'"),
+                "physical": one("SELECT COUNT(DISTINCT movie_id) FROM editions WHERE source IN ('uhd','bluray','dvd')"),
+                "uhd": one("SELECT COUNT(DISTINCT movie_id) FROM editions WHERE video='4K' AND kind!='leihe'"),
+                "unwatched": one(f"SELECT COUNT(*) FROM movies WHERE watched=0 AND id IN ({owned})"),
+                "pending": one("SELECT COUNT(*) FROM editions WHERE kind='offen'"),
+                "value": round(one("SELECT COALESCE(SUM(price),0) FROM editions WHERE kind!='leihe'"), 2),
+                "latest_title": latest["title"] if latest else None,
+                "latest_source": SOURCES.get(latest["source"]) if latest else None,
+                "latest_id": latest["id"] if latest else None,
+            }
+
+    def export(self) -> dict:
+        with self.conn() as c:
+            return {
+                "app": "cinema_os",
+                "schema_version": SCHEMA_VERSION,
+                "exported_at": now(),
+                "movies": [_movie(r) for r in c.execute("SELECT * FROM movies ORDER BY id")],
+                "editions": [dict(r) for r in c.execute("SELECT * FROM editions ORDER BY id")],
+            }
+
+    def import_data(self, payload: dict) -> int:
+        """Spielt einen Export ein. Vorhandene Filme (gleiche TMDB-ID) werden übersprungen."""
+        id_map, added = {}, 0
+        for m in payload.get("movies", []):
+            before = self.find_by_tmdb(m.get("tmdb_id"))
+            new_id = self.add_movie(m)
+            id_map[m["id"]] = new_id
+            added += 0 if before else 1
+        for e in payload.get("editions", []):
+            if e["movie_id"] in id_map and not self.find_by_tmdb_and_order(id_map[e["movie_id"]], e):
+                self.add_edition(id_map[e["movie_id"]], e)
+        return added
+
+    def find_by_tmdb(self, tmdb_id) -> int | None:
+        if not tmdb_id:
+            return None
+        with self.conn() as c:
+            row = c.execute("SELECT id FROM movies WHERE tmdb_id=?", (tmdb_id,)).fetchone()
+            return row["id"] if row else None
+
+    def find_by_tmdb_and_order(self, movie_id: int, e: dict) -> bool:
+        with self.conn() as c:
+            return c.execute(
+                "SELECT 1 FROM editions WHERE movie_id=? AND source=? AND COALESCE(order_id,'')=COALESCE(?, '')",
+                (movie_id, e.get("source"), e.get("order_id"))).fetchone() is not None
+
+
+def _movie(row) -> dict:
+    m = dict(row)
+    m["genres"] = json.loads(m.get("genres") or "[]")
+    m["cast"] = json.loads(m.get("cast") or "[]")
+    return m

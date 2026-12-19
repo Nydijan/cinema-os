@@ -1,0 +1,12 @@
+<a class="poster{{ ' seen' if m.watched }}" href="{{ base }}/film/{{ m.id }}">
+  <div class="img">
+    {% if m.poster_path %}<img loading="lazy" src="{{ poster(m.poster_path, 'w342') }}" alt="{{ m.title }}">
+    {% else %}<div class="noimg">{{ m.title }}</div>{% endif %}
+  </div>
+  {% if m.has_4k %}<div class="corner"><span class="badge k4">4K</span></div>{% endif %}
+  <div class="t" title="{{ m.title }}">{{ m.title }}</div>
+  <div class="s">
+    {% if m.year %}<span class="muted small">{{ m.year }}</span>{% endif %}
+    {% for s in m.sources %}<span class="badge {{ s }}">{{ SOURCES[s] }}</span>{% endfor %}
+  </div>
+</a>

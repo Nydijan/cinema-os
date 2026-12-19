@@ -1,0 +1,7 @@
+{% if movies %}
+<p class="muted small">{{ movies|length }} {{ 'Film' if movies|length == 1 else 'Filme' }}</p>
+<div class="grid">{% for m in movies %}{% include "partials/poster.html" %}{% endfor %}</div>
+{% else %}
+<div class="empty"><h2>Nichts gefunden</h2><p>Andere Suche probieren oder einen Film hinzufügen.</p>
+  <a class="btn" href="{{ base }}/hinzufuegen">Film hinzufügen</a></div>
+{% endif %}

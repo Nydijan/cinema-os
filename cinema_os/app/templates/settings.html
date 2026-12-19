@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Setup · Cinema OS{% endblock %}
+{% block content %}
+<div class="wrap">
+  <h1>Setup</h1>
+  {% if importiert is not none %}
+    {% if importiert >= 0 %}<div class="notice" style="margin-top:18px">Import fertig: {{ importiert }} neue Filme.</div>
+    {% else %}<div class="notice err" style="margin-top:18px">Die Datei ist kein gültiger Cinema-OS-Export.</div>{% endif %}
+  {% endif %}
+
+  <div class="panel">
+    <h2>Status</h2>
+    <dl class="facts">
+      <dt>Version</dt><dd>{{ version }}</dd>
+      <dt>TMDB</dt><dd>{{ 'verbunden' if tmdb_on else 'kein Token hinterlegt' }}</dd>
+      <dt>Sensoren (MQTT)</dt><dd>{{ 'aktiv' if mqtt_on else 'nicht verbunden' }}</dd>
+      <dt>Filme</dt><dd>{{ stats.movies }}</dd>
+      <dt>Bekannte Kaufpreise</dt><dd>{{ stats.value|euro }}</dd>
+    </dl>
+    <p class="muted small">TMDB-Token, Sprache und Region stellst du in Home Assistant ein: Einstellungen → Apps → Cinema OS → Konfiguration.</p>
+  </div>
+
+  <div class="panel">
+    <h2>Datensicherung</h2>
+    <p class="muted">Die Datenbank ist Teil jedes Home-Assistant-Backups. Zusätzlich kannst du die Sammlung als Datei sichern.</p>
+    <div class="actions">
+      <a class="btn gold" href="{{ base }}/export.json">Export herunterladen</a>
+    </div>
+    <form method="post" action="{{ base }}/import" enctype="multipart/form-data" class="actions">
+      <input type="file" name="file" accept="application/json" required>
+      <button class="btn">Export einspielen</button>
+    </form>
+    <p class="muted small">Beim Einspielen werden vorhandene Filme übersprungen, nichts wird überschrieben.</p>
+  </div>
+
+  <p class="muted small" style="margin-top:30px">Filmdaten und Bilder stammen von TMDB. Dieses Produkt nutzt die TMDB-API, ist aber nicht von TMDB unterstützt oder zertifiziert.</p>
+</div>
+{% endblock %}

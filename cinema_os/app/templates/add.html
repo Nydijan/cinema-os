@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Film hinzufügen · Cinema OS{% endblock %}
+{% block content %}
+<div class="wrap">
+  <h1>Film hinzufügen</h1>
+  {% if tmdb_on %}
+  <p class="muted">Titel eingeben, Treffer wählen, Quelle angeben. Cover, Besetzung und Laufzeit kommen von TMDB.</p>
+  <form class="searchbar" hx-get="{{ base }}/hinzufuegen" hx-target="#results" hx-indicator="#spin"
+        hx-trigger="submit, input changed delay:400ms from:input[name=q]">
+    <input name="q" value="{{ q }}" placeholder="z. B. Blade Runner 2049" autofocus autocomplete="off">
+    <input name="jahr" value="{{ jahr }}" placeholder="Jahr" inputmode="numeric">
+    <button class="btn gold">Suchen</button>
+    <span id="spin" class="htmx-indicator muted small" style="align-self:center">sucht …</span>
+  </form>
+  <div id="results">{% include "partials/search_results.html" %}</div>
+  {% else %}
+  <div class="notice">Kein TMDB-Token hinterlegt. Filme lassen sich trotzdem von Hand anlegen. Den Token trägst du in
+    Home Assistant unter Einstellungen → Apps → Cinema OS → Konfiguration ein.</div>
+  {% endif %}
+
+  <details class="panel" {{ 'open' if not tmdb_on }}>
+    <summary>Ohne TMDB von Hand anlegen</summary>
+    <form method="post" action="{{ base }}/hinzufuegen" class="form-grid">
+      <label>Titel<input name="title" required></label>
+      <label>Jahr<input name="year" inputmode="numeric"></label>
+      {% include "partials/edition_fields.html" %}
+      <div style="align-self:end"><button class="btn gold">Anlegen</button></div>
+    </form>
+  </details>
+</div>
+{% endblock %}

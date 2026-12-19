@@ -1,0 +1,5 @@
+<label>Quelle<select name="source">{% for k, v in SOURCES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+<label>Art<select name="kind">{% for k, v in KINDS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+<label>Bild<select name="video"><option value="">–</option><option>4K</option><option>HD</option><option>SD</option></select></label>
+<label>Preis<input name="price" inputmode="decimal" placeholder="0,00"></label>
+<label>Kaufdatum<input type="date" name="purchase_date"></label>

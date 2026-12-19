@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Sammlung · Cinema OS{% endblock %}
+{% block content %}
+<div class="wrap">
+  <h1>Meine Sammlung</h1>
+  <form class="filters" hx-get="{{ base }}/sammlung" hx-target="#grid" hx-push-url="false"
+        hx-trigger="input changed delay:250ms from:input[type=search], change">
+    <input type="search" name="q" value="{{ q }}" placeholder="Titel, Regie oder Besetzung …" autocomplete="off">
+    <select name="genre">
+      <option value="">Alle Genres</option>
+      {% for g in genres %}<option {{ 'selected' if g == genre }}>{{ g }}</option>{% endfor %}
+    </select>
+    <select name="source">
+      <option value="">Alle Quellen</option>
+      {% for k, v in SOURCES.items() %}<option value="{{ k }}" {{ 'selected' if k == source }}>{{ v }}</option>{% endfor %}
+    </select>
+    <select name="sort">
+      {% for k, v in {'added': 'Zuletzt hinzugefügt', 'title': 'Titel A–Z', 'year': 'Erscheinungsjahr', 'rating': 'Bewertung', 'runtime': 'Laufzeit'}.items() %}
+      <option value="{{ k }}" {{ 'selected' if k == sort }}>{{ v }}</option>{% endfor %}
+    </select>
+    <label class="chk"><input type="checkbox" name="alle" value="1" {{ 'checked' if alle }}> Leihfilme zeigen</label>
+  </form>
+  <div id="grid">{% include "partials/grid.html" %}</div>
+</div>
+{% endblock %}
