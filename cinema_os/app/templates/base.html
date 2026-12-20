@@ -32,6 +32,13 @@
 document.addEventListener("click", function (e) {
   const a = e.target.closest("a[data-sammlung]");
   if (!a || e.ctrlKey || e.metaKey) return;
+  // „Zurück“: kamen wir von einer Cinema-OS-Seite, genau dorthin (Home, Sammlung, Import …)
+  if (a.hasAttribute("data-back") && history.length > 1 && document.referrer &&
+      new URL(document.referrer).origin === location.origin &&
+      new URL(document.referrer).pathname.startsWith("{{ base }}/") &&
+      !/\/(film|zuordnen|aufteilen)\b/.test(new URL(document.referrer).pathname)) {
+    e.preventDefault(); history.back(); return;
+  }
   try {
     const s = JSON.parse(sessionStorage.getItem("cinema_os_sammlung") || "null");
     if (s && s.url && s.url.split("?")[0] === new URL(a.href).pathname) { e.preventDefault(); location.href = s.url; }

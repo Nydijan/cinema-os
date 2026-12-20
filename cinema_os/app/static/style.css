@@ -250,3 +250,11 @@ details[open] summary { margin-bottom: 14px; }
 .pick .t { font-weight: 600; font-size: .9rem; }
 .split-bar { position: sticky; bottom: 0; padding: 16px 0; background: linear-gradient(transparent, var(--bg) 40%); margin-top: 10px; }
 @media (max-width: 760px) { .pick-grid { grid-template-columns: repeat(2, 1fr); } .split-bar { bottom: 64px; } }
+
+/* Zurück-Knopf auf der Detailseite */
+.backlink { position: absolute; top: 18px; left: 40px; z-index: 3; display: inline-flex; align-items: center; gap: 4px;
+            padding: 7px 14px 7px 8px; border-radius: 999px; background: rgba(12,14,20,.7); border: 1px solid var(--line);
+            color: var(--text); font-size: .88rem; backdrop-filter: blur(6px); }
+.backlink:hover { border-color: var(--gold); color: var(--gold-2); }
+.backlink svg { width: 18px; height: 18px; }
+@media (max-width: 760px) { .backlink { left: 16px; top: 14px; } }

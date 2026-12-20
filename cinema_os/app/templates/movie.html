@@ -4,6 +4,9 @@
 {% block content %}
 <section class="hero slim{{ '' if m.backdrop_path else ' nobg' }}">
   {% if m.backdrop_path %}<div class="bg" style="background-image:url('{{ poster(m.backdrop_path, 'w1280') }}')"></div>{% endif %}
+  <a class="backlink" href="{{ base }}/sammlung" data-sammlung data-back>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>Zurück</a>
+
 </section>
 <div class="wrap">
   <div class="detail">

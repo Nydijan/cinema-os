@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.2
+
+- Detailseite: eigener „Zurück“-Knopf oben links (für die Home-Assistant-App auf iOS ohne Zurück-Geste). Führt an die Stelle zurück, von der du kamst.
+
 ## 0.4.1
 
 - Sammlung merkt sich Filter, Sortierung und Scrollposition. Über „Sammlung“ oder die Zurück-Taste kommst du an dieselbe Stelle zurück.
