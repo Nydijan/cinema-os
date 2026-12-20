@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+- Versionen bearbeiten (Preis, Bild, HDR, Ton, Datum, Notiz)
+- Trailer: YouTube-Fehler 153 behoben, zusätzlich Link zu YouTube
+
 ## 0.1.1
 
 - MQTT-Sensoren: Supervisor-Zugang auch aus der s6-Umgebung lesen, Verbindung protokollieren

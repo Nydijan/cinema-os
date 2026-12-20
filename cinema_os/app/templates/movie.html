@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "partials/macros.html" import meta %}
+{% from "partials/macros.html" import meta, edition_form %}
 {% block title %}{{ m.title }} · Cinema OS{% endblock %}
 {% block content %}
 <section class="hero slim{{ '' if m.backdrop_path else ' nobg' }}">
@@ -43,37 +43,32 @@
                 {% if e.steelbook %}<span class="badge">Steelbook</span>{% endif %}
                 {% if e.price is not none %}<span class="muted small">{{ e.price|euro }}</span>{% endif %}
                 {% if e.purchase_date %}<span class="muted small">· {{ e.purchase_date|datum }}</span>{% endif %}
+                {% if e.note %}<span class="muted small">· {{ e.note }}</span>{% endif %}
               </div>
             </div>
-            <form method="post" action="{{ base }}/film/{{ m.id }}/ausgabe/{{ e.id }}/loeschen"
-                  onsubmit="return confirm('Diese Version entfernen?')">
-              <button class="btn sm danger">Entfernen</button>
-            </form>
+            <div style="display:flex;gap:6px">
+              <button class="btn sm" type="button" onclick="document.getElementById('edit-{{ e.id }}').toggleAttribute('hidden')">Bearbeiten</button>
+              <form method="post" action="{{ base }}/film/{{ m.id }}/ausgabe/{{ e.id }}/loeschen"
+                    onsubmit="return confirm('Diese Version entfernen?')">
+                <button class="btn sm danger">Entfernen</button>
+              </form>
+            </div>
+            <div id="edit-{{ e.id }}" class="edit" hidden>{{ edition_form(base ~ '/film/' ~ m.id ~ '/ausgabe/' ~ e.id, e) }}</div>
           </div>
           {% endfor %}
         </div>
         <details style="margin-top:18px">
           <summary>+ Weitere Version hinzufügen</summary>
-          <form method="post" action="{{ base }}/film/{{ m.id }}/ausgabe" class="form-grid">
-            <label>Quelle<select name="source">{% for k, v in SOURCES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
-            <label>Art<select name="kind">{% for k, v in KINDS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
-            <label>Bild<select name="video"><option value="">–</option><option>4K</option><option>HD</option><option>SD</option></select></label>
-            <label>HDR<select name="hdr"><option value="">–</option><option>Dolby Vision</option><option>HDR10+</option><option>HDR10</option></select></label>
-            <label>Ton<select name="audio"><option value="">–</option><option>Dolby Atmos</option><option>DTS:X</option><option>DTS-HD MA</option><option>Dolby Digital Plus</option><option>Dolby Digital 5.1</option><option>Stereo</option></select></label>
-            <label>Fassung<input name="cut" placeholder="z. B. Director's Cut"></label>
-            <label>Preis<input name="price" inputmode="decimal" placeholder="0,00"></label>
-            <label>Kaufdatum<input type="date" name="purchase_date"></label>
-            <label class="chk" style="align-self:end"><input type="checkbox" name="steelbook" value="1"> Steelbook</label>
-            <div style="align-self:end"><button class="btn gold">Speichern</button></div>
-          </form>
+          {{ edition_form(base ~ '/film/' ~ m.id ~ '/ausgabe') }}
         </details>
       </div>
 
       {% if m.trailer_key %}
       <div class="panel">
         <h2>Trailer</h2>
-        <iframe class="trailer" loading="lazy" src="https://www.youtube-nocookie.com/embed/{{ m.trailer_key }}"
+        <iframe class="trailer" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" src="https://www.youtube-nocookie.com/embed/{{ m.trailer_key }}"
                 allow="encrypted-media; picture-in-picture" allowfullscreen></iframe>
+        <p class="small"><a class="muted" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v={{ m.trailer_key }}">Auf YouTube öffnen</a></p>
       </div>
       {% endif %}
 

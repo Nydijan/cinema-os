@@ -186,6 +186,21 @@ class Database:
             c.execute("UPDATE movies SET updated_at=? WHERE id=?", (now(), movie_id))
             return cur.lastrowid
 
+    EDITABLE = ("source", "kind", "purchase_date", "price", "order_id", "store_id", "video", "hdr",
+                "audio", "cut", "steelbook", "deep_link", "note")
+
+    def update_edition(self, edition_id: int, data: dict) -> None:
+        values = {k: (data.get(k) if data.get(k) not in ("",) else None) for k in self.EDITABLE if k in data}
+        if "steelbook" in values:
+            values["steelbook"] = int(bool(values["steelbook"]))
+        if not values:
+            return
+        with self.conn() as c:
+            c.execute(f"UPDATE editions SET {', '.join(f'{k}=?' for k in values)} WHERE id=?",
+                      (*values.values(), edition_id))
+            c.execute("UPDATE movies SET updated_at=? WHERE id=(SELECT movie_id FROM editions WHERE id=?)",
+                      (now(), edition_id))
+
     def delete_edition(self, edition_id: int) -> None:
         with self.conn() as c:
             c.execute("DELETE FROM editions WHERE id=?", (edition_id,))

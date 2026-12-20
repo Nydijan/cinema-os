@@ -138,3 +138,19 @@ def test_clean_title():
     assert clean_title("Steve Jobs [dt./OV]") == "Steve Jobs"
     assert clean_title("The Odyssey (2026)") == "The Odyssey" and year_in_title("The Odyssey (2026)") == 2026
     assert clean_title("Mission: Impossible - The Final Reckoning") == "Mission: Impossible - The Final Reckoning"
+
+
+def test_edit_edition(client):
+    db = client.main.db
+    mid = db.add_movie({"title": "F1"})
+    eid = db.add_edition(mid, {"source": "apple", "kind": "kauf", "price": 19.99, "video": "4K"})
+    page = client.get(f"/film/{mid}").text
+    assert "Bearbeiten" in page and 'value="19,99"' in page
+    client.post(f"/film/{mid}/ausgabe/{eid}", data={"source": "apple", "kind": "kauf", "price": "17,99",
+                "video": "4K", "hdr": "Dolby Vision", "audio": "Dolby Atmos", "purchase_date": "2026-12-20"})
+    e = db.get_movie(mid)["editions"][0]
+    assert (e["price"], e["hdr"], e["audio"], e["purchase_date"]) == (17.99, "Dolby Vision", "Dolby Atmos", "2026-12-20")
+    # fremde Ausgabe-ID wird ignoriert
+    other = db.add_movie({"title": "Drive"}); oid = db.add_edition(other, {"source": "amazon", "price": 5.99})
+    client.post(f"/film/{mid}/ausgabe/{oid}", data={"source": "dvd", "price": "1"})
+    assert db.get_movie(other)["editions"][0]["source"] == "amazon"

@@ -139,6 +139,21 @@ async def add_edition(request: Request, movie_id: int, source: str = Form(...), 
     return go(request, f"/film/{movie_id}")
 
 
+@app.post("/film/{movie_id}/ausgabe/{edition_id}")
+async def update_edition(request: Request, movie_id: int, edition_id: int, source: str = Form(...),
+                         kind: str = Form("kauf"), price: str = Form(""), purchase_date: str = Form(""),
+                         video: str = Form(""), hdr: str = Form(""), audio: str = Form(""), cut: str = Form(""),
+                         steelbook: str = Form(""), deep_link: str = Form(""), note: str = Form("")):
+    movie = db.get_movie(movie_id)
+    if movie and any(e["id"] == edition_id for e in movie["editions"]):
+        db.update_edition(edition_id, dict(
+            source=source if source in SOURCES else "other", kind=kind if kind in KINDS else "kauf",
+            price=_price(price), purchase_date=purchase_date, video=video, hdr=hdr, audio=audio, cut=cut,
+            steelbook=bool(steelbook), deep_link=deep_link.strip(), note=note))
+        changed()
+    return go(request, f"/film/{movie_id}")
+
+
 @app.post("/film/{movie_id}/ausgabe/{edition_id}/loeschen")
 async def delete_edition(request: Request, movie_id: int, edition_id: int):
     db.delete_edition(edition_id)

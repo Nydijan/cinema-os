@@ -6,3 +6,21 @@
 {%- if m.rating %}{% set _ = parts.append('★ %.1f'|format(m.rating)) %}{% endif -%}
 <div class="meta">{% for p in parts %}{% if not loop.first %}<span class="dot"></span>{% endif %}<span>{{ p }}</span>{% endfor %}</div>
 {%- endmacro %}
+
+{% macro edition_form(action, e={}, button='Speichern') -%}
+{%- set opts = {'video': ['4K', 'HD', 'SD'], 'hdr': ['Dolby Vision', 'HDR10+', 'HDR10'],
+                'audio': ['Dolby Atmos', 'DTS:X', 'DTS-HD MA', 'Dolby Digital Plus', 'Dolby Digital 5.1', 'Stereo']} -%}
+<form method="post" action="{{ action }}" class="form-grid">
+  <label>Quelle<select name="source">{% for k, v in SOURCES.items() %}<option value="{{ k }}" {{ 'selected' if e.source == k }}>{{ v }}</option>{% endfor %}</select></label>
+  <label>Art<select name="kind">{% for k, v in KINDS.items() %}<option value="{{ k }}" {{ 'selected' if e.kind == k }}>{{ v }}</option>{% endfor %}</select></label>
+  <label>Bild<select name="video"><option value="">–</option>{% for o in opts.video %}<option {{ 'selected' if e.video == o }}>{{ o }}</option>{% endfor %}</select></label>
+  <label>HDR<select name="hdr"><option value="">–</option>{% for o in opts.hdr %}<option {{ 'selected' if e.hdr == o }}>{{ o }}</option>{% endfor %}</select></label>
+  <label>Ton<select name="audio"><option value="">–</option>{% for o in opts.audio %}<option {{ 'selected' if e.audio == o }}>{{ o }}</option>{% endfor %}</select></label>
+  <label>Fassung<input name="cut" value="{{ e.cut or '' }}" placeholder="z. B. Director's Cut"></label>
+  <label>Preis<input name="price" inputmode="decimal" placeholder="0,00" value="{{ ('%.2f'|format(e.price)).replace('.', ',') if e.price is not none and e.price is defined else '' }}"></label>
+  <label>Kaufdatum<input type="date" name="purchase_date" value="{{ e.purchase_date or '' }}"></label>
+  <label class="chk" style="align-self:end"><input type="checkbox" name="steelbook" value="1" {{ 'checked' if e.steelbook }}> Steelbook</label>
+  <label style="grid-column:1/-1">Notiz<input name="note" value="{{ e.note or '' }}"></label>
+  <div style="align-self:end"><button class="btn gold">{{ button }}</button></div>
+</form>
+{%- endmacro %}
