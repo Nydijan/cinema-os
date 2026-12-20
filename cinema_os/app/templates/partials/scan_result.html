@@ -1,0 +1,47 @@
+{% if error %}
+  <div class="notice err">{{ error }}</div>
+{% elif known %}
+  <div class="notice">Schon in der Sammlung: <a href="{{ base }}/film/{{ known.movie_id }}"><b>{{ known.title }}</b></a>
+    ({{ SOURCES.get(known.source, known.source) if SOURCES else known.source }}).
+    <a href="#" hx-get="{{ base }}/scannen/ergebnis?ean={{ ean }}&q=+" hx-target="#result">Trotzdem erneut erfassen</a></div>
+{% else %}
+<div class="scan-card">
+  <div class="small muted">EAN {{ ean }}{% if product %} · {{ product.via }}{% endif %}</div>
+  {% if raw %}<div class="raw">{{ raw }}</div>
+  {% elif product and product.error %}<div class="notice err">{{ product.error }} – Titel unten von Hand suchen.</div>
+  {% else %}<div class="raw muted">Unbekannter Barcode – Titel unten suchen.</div>{% endif %}
+
+  <form hx-post="{{ base }}/scannen/speichern" hx-target="#result" id="scanform">
+    <input type="hidden" name="ean" value="{{ ean }}">
+    <input type="hidden" name="raw" value="{{ raw }}">
+    <div class="fmt">
+      {% for key in ['uhd', 'bluray', 'dvd'] %}
+      <label class="chip {{ 'on' if fmt.source == key }}"><input type="radio" name="source" value="{{ key }}" {{ 'checked' if fmt.source == key }}
+        onchange="this.closest('.fmt').querySelectorAll('.chip').forEach(c=>c.classList.toggle('on', c.contains(this)))">{{ SOURCES[key] }}</label>
+      {% endfor %}
+      <label class="chk small"><input type="checkbox" name="steelbook" value="1" {{ 'checked' if fmt.steelbook }}> Steelbook</label>
+    </div>
+    {% if box %}
+      <div class="notice">Sieht nach einer Box mit mehreren Filmen aus.</div>
+      <button class="btn gold" name="box" value="1">Box anlegen &amp; aufteilen</button>
+    {% endif %}
+    {% if results %}
+    <div class="scan-picks">
+      {% for r in results %}
+      <button class="pick-row" name="tmdb_id" value="{{ r.tmdb_id }}">
+        {% if r.poster %}<img src="{{ r.poster }}" alt="" loading="lazy">{% else %}<span class="ph"></span>{% endif %}
+        <span><b>{{ r.title }}</b> <span class="muted">{{ r.year or '' }}</span></span>
+        <span class="add">Hinzufügen</span>
+      </button>
+      {% endfor %}
+    </div>
+    {% elif q and not error %}<p class="muted small">Kein Film zu „{{ q }}“ gefunden.</p>{% endif %}
+    {% if error %}<div class="notice err">{{ error }}</div>{% endif %}
+  </form>
+  <form class="searchbar" hx-get="{{ base }}/scannen/ergebnis" hx-target="#result" style="margin-top:10px">
+    <input type="hidden" name="ean" value="{{ ean }}">
+    <input name="q" value="{{ q }}" placeholder="Anderen Titel suchen">
+    <button class="btn">Suchen</button>
+  </form>
+</div>
+{% endif %}

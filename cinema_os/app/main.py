@@ -1,6 +1,7 @@
 """Cinema OS – Web-App (FastAPI, servergerendert, läuft hinter HA Ingress)."""
 import asyncio
 import json
+from html import escape
 import logging
 import os
 import random
@@ -17,6 +18,7 @@ from . import __version__
 from .config import DATA_DIR, load_settings
 from .db import DIGITAL, KINDS, SOURCES, Database
 from .receipts import MAX_MAIL_BYTES
+from . import ha, player, scan
 from .importer import Importer, ha_notifier
 from .mailboxes import MailboxError, MailboxStore
 from .mqtt import Publisher
@@ -71,6 +73,7 @@ app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 # Nur der Ingress-Proxy des Supervisors darf die App erreichen. Andere Add-ons im hassio-Netz kämen
 # sonst ohne Anmeldung an alle Routen. Für lokale Entwicklung: CINEMA_ALLOWED_PEERS="127.0.0.1".
 MAX_RESTORE_BYTES = 50_000_000   # JSON-Sicherung der Sammlung
+MAX_PHOTO_BYTES = 20_000_000     # Regalfoto
 INGRESS_PEERS = {p.strip() for p in os.environ.get("CINEMA_ALLOWED_PEERS", "172.30.32.2").split(",") if p.strip()}
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
@@ -91,6 +94,8 @@ templates.env.filters["euro"] = lambda v: f"{v:,.2f} €".replace(",", "X").repl
 templates.env.filters["datum"] = lambda d: ".".join(reversed(d[:10].split("-"))) if d else ""
 from .tmdb import is_box as _is_box
 templates.env.globals["is_box"] = _is_box
+templates.env.globals["best_edition"] = player.best_edition
+templates.env.globals["playable"] = player.playable
 templates.env.filters["fromjson"] = lambda s: json.loads(s) if s else None
 templates.env.filters["zeit"] = lambda d: (__import__("datetime").datetime.fromisoformat(d).astimezone()
                                            .strftime("%d.%m.%Y %H:%M")) if d else "noch nie"
@@ -276,12 +281,45 @@ async def delete_tag(request: Request, tag_id: int):
     return go(request, "/einstellungen#kategorien")
 
 
+def ai_task_entity() -> str:
+    return db.meta_get("ai_task") or ""
+
+
 @app.get("/einstellungen", response_class=HTMLResponse)
-async def settings_page(request: Request, importiert: int | None = None, postfach: str = ""):
+async def settings_page(request: Request, importiert: int | None = None, meldung: str = "", postfach: str = ""):
+    cfg = await player.suggest(player.load(db))
+    ents, ha_error = {"media_player": [], "remote": [], "scene": [], "ai_task": []}, None
+    sources = {}
+    try:
+        for s in await ha.states():
+            dom = s["entity_id"].split(".", 1)[0]
+            if dom == "script":
+                dom = "scene"
+            if dom in ents:
+                ents[dom].append((s["entity_id"], s["attributes"].get("friendly_name") or s["entity_id"]))
+            if dom == "media_player":
+                sources[s["entity_id"]] = s["attributes"].get("source_list") or []
+    except ha.HAError as e:
+        ha_error = str(e)
+    for v in ents.values():
+        v.sort(key=lambda x: x[1].lower())
+    ai = ai_task_entity() or next((e for e, _ in ents["ai_task"] if "claude" in e), "") or \
+        (ents["ai_task"][0][0] if ents["ai_task"] else "")
     return render(request, "settings.html", stats=db.stats(), mqtt_on=mqtt.ready.is_set(), tags=db.tags(),
                   mailboxes=mailbox_store.public(), legacy_mailboxes=legacy_mailboxes,
-                  mail_interval=settings.mail_interval, last_sync=db.meta_get("last_sync"),
-                  importiert=importiert, postfach=postfach, page="settings")
+                  mail_interval=settings.mail_interval, last_sync=db.meta_get("last_sync"), importiert=importiert,
+                  postfach=postfach,
+                  player=cfg, ents=ents, avr_sources=sources.get(cfg["avr"], []), ha_error=ha_error, ai_task=ai,
+                  ean_key=bool(settings.ean_search_token), meldung=meldung, page="settings")
+
+
+@app.post("/einstellungen/wiedergabe")
+async def settings_player(request: Request):
+    form = await request.form()
+    player.save(db, dict(form))
+    if "ai_task" in form:
+        db.meta_set("ai_task", form.get("ai_task") or "")
+    return go(request, "/einstellungen?meldung=Gespeichert#wiedergabe")
 
 
 @app.post("/postfaecher")
@@ -298,6 +336,136 @@ async def save_mailbox(request: Request, name: str = Form(""), host: str = Form(
 async def delete_mailbox(request: Request, name: str = Form(...)):
     settings.mailboxes = mailbox_store.remove(name)
     return go(request, "/einstellungen?postfach=entfernt#postfaecher")
+
+
+# ---------------- Abspielen ----------------
+def toast(msg: str, ok: bool = True) -> HTMLResponse:
+    return HTMLResponse(f'<div class="toast {"ok" if ok else "err"}" role="status">{escape(msg)}</div>')
+
+
+@app.post("/ausgabe/{edition_id}/abspielen", response_class=HTMLResponse)
+async def play_edition(edition_id: int):
+    movie_id = db.edition_movie(edition_id)
+    movie = db.get_movie(movie_id) if movie_id else None
+    edition = next((e for e in (movie or {}).get("editions", []) if e["id"] == edition_id), None)
+    if not edition:
+        return toast("Version nicht gefunden.", False)
+    try:
+        return toast(await player.start(db, movie, edition))
+    except ha.HAError as e:
+        return toast(str(e), False)
+
+
+@app.post("/film/{movie_id}/abspielen", response_class=HTMLResponse)
+async def play_movie(movie_id: int):
+    movie = db.get_movie(movie_id)
+    edition = player.best_edition(movie) if movie else None
+    if not edition:
+        return toast("Keine abspielbare Version (Leihfilme sind ausgenommen).", False)
+    try:
+        return toast(await player.start(db, movie, edition))
+    except ha.HAError as e:
+        return toast(str(e), False)
+
+
+# ---------------- Scannen ----------------
+@app.get("/scannen", response_class=HTMLResponse)
+async def scan_page(request: Request):
+    return render(request, "scan.html", page="scan")
+
+
+@app.get("/scannen/ergebnis", response_class=HTMLResponse)
+async def scan_result(request: Request, ean: str = "", q: str = ""):
+    code = scan.valid_ean(ean)
+    if not code:
+        return render(request, "partials/scan_result.html", error="Kein gültiger Barcode (EAN-13 / UPC).", ean=ean)
+    known = db.find_ean(code)
+    if known and not q:
+        return render(request, "partials/scan_result.html", known=known, ean=code)
+    product = None if q else await scan.lookup(code, settings.ean_search_token)
+    raw = (product or {}).get("title") or ""
+    fmt = scan.guess_format(raw) if raw else {"source": "bluray", "video": "HD", "steelbook": False, "media": "movie"}
+    query = q or (scan.product_query(raw) if raw else "")
+    results, error = [], None
+    if query and tmdb:
+        try:
+            results = (await tmdb.search(query))[:6]
+        except TMDBError as e:
+            error = str(e)
+    return render(request, "partials/scan_result.html", ean=code, product=product, raw=raw, fmt=fmt, q=query,
+                  results=results, error=error, box=_is_box(raw), SOURCES=SOURCES)
+
+
+@app.post("/scannen/speichern", response_class=HTMLResponse)
+async def scan_save(request: Request, ean: str = Form(...), tmdb_id: int | None = Form(None), source: str = Form("bluray"),
+                    raw: str = Form(""), steelbook: str = Form(""), box: str = Form("")):
+    code = scan.valid_ean(ean)
+    if not code:
+        return toast("Ungültiger Barcode.", False)
+    source = source if source in ("uhd", "bluray", "dvd", "other") else "bluray"
+    edition = {"source": source, "kind": "kauf", "video": {"uhd": "4K", "bluray": "HD", "dvd": "SD"}.get(source),
+               "steelbook": bool(steelbook), "ean": code, "note": raw or None,
+               "cut": __import__("app.tmdb", fromlist=["cut_in_title"]).cut_in_title(raw)}
+    if box:
+        movie_id = db.add_movie({"title": raw or f"Box {code}"})
+        db.add_edition(movie_id, edition)
+        changed()
+        resp = HTMLResponse("")
+        resp.headers["HX-Redirect"] = f"{base(request)}/film/{movie_id}/aufteilen"
+        return resp
+    if not tmdb_id or not tmdb:
+        return toast("Bitte einen Film auswählen.", False)
+    try:
+        data = await tmdb.details(tmdb_id)
+    except TMDBError as e:
+        return toast(str(e), False)
+    movie_id = db.add_movie(data)
+    db.add_edition(movie_id, edition)
+    changed()
+    return render(request, "partials/scan_saved.html", title=data["title"], movie_id=movie_id,
+                  src=SOURCES.get(source, source))
+
+
+# ---------------- Liste & Regalfoto ----------------
+@app.get("/import/liste", response_class=HTMLResponse)
+async def list_page(request: Request):
+    return render(request, "list_import.html", text="", ai=ai_task_entity() or True, page="import")
+
+
+@app.post("/import/foto", response_class=HTMLResponse)
+async def list_photo(request: Request, files: list[UploadFile]):
+    titles, errors = [], []
+    ent = ai_task_entity()
+    if not ent:
+        try:
+            ent = next((s["entity_id"] for s in await ha.states() if s["entity_id"].startswith("ai_task.")), "")
+        except ha.HAError:
+            ent = ""
+    for f in files[:6]:
+        data = await f.read(MAX_PHOTO_BYTES + 1)
+        if len(data) > MAX_PHOTO_BYTES:
+            errors.append(f"{f.filename}: Foto größer als 20 MB")
+            continue
+        try:
+            for t_ in await scan.read_shelf(data, f.filename or "foto.jpg", ent):
+                if t_ not in titles:
+                    titles.append(t_)
+        except ha.HAError as e:
+            errors.append(str(e))
+    return render(request, "list_import.html", text="\n".join(titles), found=len(titles),
+                  error="; ".join(dict.fromkeys(errors)) or None, ai=ent or True, page="import")
+
+
+@app.post("/import/liste")
+async def list_save(request: Request, text: str = Form(""), source: str = Form("bluray")):
+    titles = scan.parse_list(text[:60_000])[:400]
+    source = source if source in ("uhd", "bluray", "dvd") else "bluray"
+    r = await importer.add_list(titles, source)
+    changed()
+    msg = f"{r['new']} Titel eingelesen, {r['imported']} direkt übernommen"
+    if r["skipped"]:
+        msg += f", {r['skipped']} schon bekannt"
+    return go(request, "/import?meldung=" + msg)
 
 
 @app.get("/film/{movie_id}/zuordnen", response_class=HTMLResponse)

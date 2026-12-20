@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- Neu: Abspielen. Startet den Film über Home Assistant auf dem Apple TV (Fernseher und Receiver per HDMI-CEC), in der Apple-TV-App oder Prime Video; bestätigt die Prime-Profilauswahl. Bei Discs wird der Receiver umgeschaltet. Geräte unter Setup → Wiedergabe.
+- Apple-Links werden aus der Store-ID des Belegs ermittelt (sonst über die iTunes-Suche) und gemerkt.
+- Neu: Barcode scannen (Kamera, Foto oder Eintippen). Nachschlagen über UPCitemdb, optional EAN-Search. Bereits erfasste Barcodes werden erkannt, Boxen lassen sich direkt aufteilen.
+- Neu: Regalfoto oder Titelliste. Fotos werden über die KI-Aufgabe in Home Assistant gelesen; die Titel laufen durch Abgleich und Prüfliste, ohne doppelte Disc-Versionen.
 ## 0.4.4
 
 - Postfächer werden jetzt in der App unter **Setup → Postfächer** verwaltet. Die Zugangsdaten liegen nur im privaten Datenordner der App und werden nach dem Speichern nie wieder angezeigt. In der Home-Assistant-Konfiguration waren sie für Admins und Verwaltungswerkzeuge im Klartext lesbar.

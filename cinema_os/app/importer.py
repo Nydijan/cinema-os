@@ -133,6 +133,13 @@ class Importer:
         movie_id = self.db.add_movie(data)
         kind = kind if kind in ("kauf", "leihe", "offen") else imp["kind"]
         disc = json.loads(imp["disc"]) if imp.get("disc") else None
+        if imp["provider"] == "liste" and disc and any(
+                e["source"] == disc["source"] for e in self.db.get_movie(movie_id)["editions"]):
+            # Disc schon erfasst (z. B. aus einer Amazon-Bestellung) → keine doppelte Version
+            self.db.update_import(import_id, status="imported", movie_id=movie_id, kind=kind, tmdb_id=tmdb_id,
+                                  note="War schon in der Sammlung")
+            self.on_change()
+            return movie_id
         self.db.add_edition(movie_id, {
             "source": disc["source"] if disc else imp["provider"], "kind": kind,
             "video": disc["video"] if disc else None, "steelbook": disc["steelbook"] if disc else False, "price": imp["price"], "purchase_date": imp["purchase_date"],
@@ -146,6 +153,24 @@ class Importer:
                 {"apple": "Apple TV", "amazon": "Prime Video"}.get(imp["provider"], imp["provider"])
             self.notify("Neuer Film in Cinema OS", f"{data['title']} · {src}")
         return movie_id
+
+    async def add_list(self, titles: list[str], source: str = "bluray") -> dict:
+        """Titelliste (z. B. vom Regalfoto) als Disc-Käufe in die Prüfliste bzw. direkt in die Sammlung."""
+        from .receipts import disc_format
+        video = {"uhd": "4K", "bluray": "HD", "dvd": "SD"}.get(source)
+        stats = {"new": 0, "imported": 0, "skipped": 0}
+        for raw in titles:
+            fmt = disc_format(raw) or {"source": source, "video": video, "steelbook": False, "media": "movie"}
+            iid = self.db.add_import({
+                "provider": "liste", "order_id": "liste", "raw_title": raw, "title": raw, "kind": "kauf",
+                "media": fmt["media"], "source": "liste", "disc": json.dumps(fmt)})
+            if iid is None:
+                stats["skipped"] += 1
+                continue
+            stats["new"] += 1
+            if await self.match(iid):
+                stats["imported"] += 1
+        return stats
 
     def ignore(self, import_id: int) -> None:
         imp = self.db.get_import(import_id)

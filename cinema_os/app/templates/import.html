@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Import · Cinema OS{% endblock %}
-{% set PROV = {"apple": "Apple TV", "amazon": "Amazon"} %}
+{% set PROV = {"apple": "Apple TV", "amazon": "Amazon", "liste": "Liste"} %}
 {% set DISC = {"uhd": "UHD Blu-ray", "bluray": "Blu-ray", "dvd": "DVD"} %}
 {% block content %}
 <div class="wrap">
@@ -28,6 +28,7 @@
         <button class="btn sm">Einlesen</button>
       </form>
       <p class="small muted">.eml-Dateien, z. B. aus Thunderbird herausgezogen. Bereits bekannte Belege werden übersprungen.</p>
+      <p class="small"><a href="{{ base }}/import/liste">Regalfoto oder Titelliste →</a> · <a href="{{ base }}/scannen">Barcode scannen →</a></p>
     </div>
   </div>
 

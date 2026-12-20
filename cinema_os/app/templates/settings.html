@@ -50,6 +50,37 @@
     <p class="muted small">Gleicher Anzeigename ändert ein bestehendes Postfach.</p>
   </div>
 
+  {% if meldung %}<div class="notice" style="margin-top:18px">{{ meldung }}</div>{% endif %}
+  <div class="panel" id="wiedergabe">
+    <h2>Wiedergabe</h2>
+    <p class="muted small">„Abspielen“ schaltet das Apple TV ein (Fernseher und Receiver folgen per HDMI-CEC) und öffnet den Film
+      direkt in der Apple-TV-App bzw. in Prime Video. Bei Discs wird nur der Receiver umgeschaltet.</p>
+    {% if ha_error %}<div class="notice err">{{ ha_error }}</div>{% endif %}
+    {% macro pick(name, label, options, value, empty='– keins –') %}
+      <label>{{ label }}<select name="{{ name }}">
+        <option value="">{{ empty }}</option>
+        {% for eid, fname in options %}<option value="{{ eid }}" {{ 'selected' if eid == value }}>{{ fname }} · {{ eid }}</option>{% endfor %}
+        {% if value and value not in options|map('first') %}<option value="{{ value }}" selected>{{ value }}</option>{% endif %}
+      </select></label>
+    {% endmacro %}
+    <form method="post" action="{{ base }}/einstellungen/wiedergabe" class="form-grid">
+      {{ pick("apple_media", "Apple TV (Media Player)", ents.media_player, player.apple_media) }}
+      {{ pick("apple_remote", "Apple TV (Fernbedienung)", ents.remote, player.apple_remote) }}
+      {{ pick("avr", "AV-Receiver", ents.media_player, player.avr) }}
+      <label>Receiver-Eingang Apple TV<select name="avr_input_apple"><option value="">– nicht umschalten –</option>
+        {% for s in avr_sources %}<option {{ 'selected' if s == player.avr_input_apple }}>{{ s }}</option>{% endfor %}</select></label>
+      <label>Receiver-Eingang Disc-Player<select name="avr_input_disc"><option value="">–</option>
+        {% for s in avr_sources %}<option {{ 'selected' if s == player.avr_input_disc }}>{{ s }}</option>{% endfor %}</select></label>
+      {{ pick("scene", "Szene oder Skript beim Start (optional)", ents.scene, player.scene) }}
+      <label>Wartezeit nach dem Einschalten (Sek.)<input name="wake_wait" type="number" min="0" max="30" value="{{ player.wake_wait }}"></label>
+      <label class="chk"><input type="checkbox" name="prime_select" value="1" {{ 'checked' if player.prime_select }}> Prime-Profilauswahl automatisch bestätigen</label>
+      <div class="sub">Erfassung</div>
+      {{ pick("ai_task", "KI-Aufgabe für Regalfotos", ents.ai_task, ai_task, '– keine –') }}
+      <p class="small muted" style="grid-column:1/-1">Barcode-Datenbank: {{ 'EAN-Search (eigener Schlüssel) + UPCitemdb' if ean_key else 'UPCitemdb (frei, ca. 100 Abfragen am Tag). Einen EAN-Search-Schlüssel kannst du optional in der App-Konfiguration eintragen.' }}</p>
+      <div><button class="btn gold">Speichern</button></div>
+    </form>
+  </div>
+
   <div class="panel" id="kategorien">
     <h2>Kategorien</h2>
     <p class="muted small">Eigene Listen wie „Alltime Favorite“ oder „Guilty Pleasure“. Kategorien mit Häkchen bei „Home“ erscheinen als Galerie auf der Startseite.</p>

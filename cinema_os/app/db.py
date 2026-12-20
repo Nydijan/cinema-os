@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS movies (
@@ -132,6 +132,10 @@ class Database:
                     c.execute("INSERT OR IGNORE INTO tags (name, color, on_home, position) VALUES (?,?,?,?)",
                               (name, color, home, i))
                 c.execute("INSERT INTO meta VALUES ('tags_seeded', '1')")
+            cols = {r["name"] for r in c.execute("PRAGMA table_info(editions)")}
+            if "ean" not in cols:
+                c.execute("ALTER TABLE editions ADD COLUMN ean TEXT")
+            c.execute("CREATE INDEX IF NOT EXISTS idx_editions_ean ON editions(ean)")
             c.execute("INSERT OR REPLACE INTO meta VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
 
     @contextmanager
@@ -373,21 +377,32 @@ class Database:
         with self.conn() as c:
             cur = c.execute(
                 """INSERT INTO editions (movie_id, source, kind, purchase_date, price, order_id, store_id,
-                   video, hdr, audio, cut, steelbook, deep_link, note, created_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   video, hdr, audio, cut, steelbook, deep_link, note, created_at, ean)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     movie_id, data.get("source", "other"), data.get("kind", "kauf"),
                     data.get("purchase_date") or None, data.get("price"), data.get("order_id") or None,
                     data.get("store_id") or None, data.get("video") or None, data.get("hdr") or None,
                     data.get("audio") or None, data.get("cut") or None, int(bool(data.get("steelbook"))),
-                    data.get("deep_link") or None, data.get("note") or None, now(),
+                    data.get("deep_link") or None, data.get("note") or None, now(), data.get("ean") or None,
                 ),
             )
             c.execute("UPDATE movies SET updated_at=? WHERE id=?", (now(), movie_id))
             return cur.lastrowid
 
     EDITABLE = ("source", "kind", "purchase_date", "price", "order_id", "store_id", "video", "hdr",
-                "audio", "cut", "steelbook", "deep_link", "note")
+                "audio", "cut", "steelbook", "deep_link", "note", "ean")
+
+    def edition_movie(self, edition_id: int) -> int | None:
+        with self.conn() as c:
+            r = c.execute("SELECT movie_id FROM editions WHERE id=?", (edition_id,)).fetchone()
+            return r["movie_id"] if r else None
+
+    def find_ean(self, ean: str) -> dict | None:
+        with self.conn() as c:
+            r = c.execute("SELECT e.id, e.movie_id, e.source, m.title FROM editions e JOIN movies m ON m.id=e.movie_id "
+                          "WHERE e.ean=?", (ean,)).fetchone()
+            return dict(r) if r else None
 
     def update_edition(self, edition_id: int, data: dict) -> None:
         values = {k: (data.get(k) if data.get(k) not in ("",) else None) for k in self.EDITABLE if k in data}

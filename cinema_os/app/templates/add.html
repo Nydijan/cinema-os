@@ -3,6 +3,14 @@
 {% block content %}
 <div class="wrap">
   <h1>Film hinzufügen</h1>
+  <div class="quick">
+    <a class="qcard" href="{{ base }}/scannen">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7V5a1 1 0 011-1h2M17 4h2a1 1 0 011 1v2M20 17v2a1 1 0 01-1 1h-2M7 20H5a1 1 0 01-1-1v-2"/><path d="M7 8v8M10 8v8M13 8v8M16 8v8"/></svg>
+      <b>Barcode scannen</b><span>Disc mit dem Handy erfassen</span></a>
+    <a class="qcard" href="{{ base }}/import/liste">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="6" width="18" height="13" rx="2"/><circle cx="12" cy="12.5" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg>
+      <b>Regalfoto oder Liste</b><span>Viele Discs auf einmal</span></a>
+  </div>
   {% if tmdb_on %}
   <p class="muted">Titel eingeben, Treffer wählen, Quelle angeben. Cover, Besetzung und Laufzeit kommen von TMDB.</p>
   <form class="searchbar" hx-get="{{ base }}/hinzufuegen" hx-target="#results" hx-indicator="#spin"

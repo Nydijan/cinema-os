@@ -15,6 +15,7 @@ class Settings:
     mailboxes: list = field(default_factory=list)
     mail_interval: int = 30
     mail_since: str | None = "2010-01-01"
+    ean_search_token: str = ""
 
     @property
     def tmdb_enabled(self) -> bool:
@@ -36,4 +37,5 @@ def load_settings() -> Settings:
         mailboxes=[b for b in (opts.get("mailboxes") or []) if isinstance(b, dict) and b.get("host")],
         mail_interval=int(opts.get("mail_interval") or 0),   # 0 = nur auf Knopfdruck
         mail_since=opts.get("mail_since") or None,
+        ean_search_token=(opts.get("ean_search_token") or "").strip(),
     )

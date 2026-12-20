@@ -38,3 +38,8 @@ configuration:
   mail_since:
     name: Belege ab Datum
     description: Älteste Mails, die beim Abruf berücksichtigt werden (JJJJ-MM-TT).
+  ean_search_token:
+    name: EAN-Search API-Schlüssel (optional)
+    description: >-
+      Nur nötig, wenn die freie Barcode-Datenbank eine Disc nicht kennt.
+      Schlüssel von ean-search.org (Testzugang ca. 1 €).

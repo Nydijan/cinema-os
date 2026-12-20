@@ -51,6 +51,7 @@ def fake_tmdb(request: httpx.Request) -> httpx.Response:
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("CINEMA_DATA", str(tmp_path))
     monkeypatch.setenv("TMDB_TOKEN", "test")
+    monkeypatch.setenv("CINEMA_MEDIA", str(tmp_path / "media"))
     monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
     for mod in [m for m in sys.modules if m == "app" or m.startswith("app.")]:
         del sys.modules[mod]

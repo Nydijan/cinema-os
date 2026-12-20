@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Regalfoto oder Liste · Cinema OS{% endblock %}
+{% block content %}
+<div class="wrap">
+  <a class="muted small" href="{{ base }}/import">← Import</a>
+  <h1>Regalfoto oder Liste</h1>
+  <p class="muted">Für Discs ohne Beleg: Regal fotografieren oder Titel einfügen. Jeder Titel läuft durch den Abgleich –
+    eindeutige Treffer kommen direkt in die Sammlung, der Rest in die Prüfliste. Schon erfasste Discs werden nicht doppelt angelegt.</p>
+  {% if error %}<div class="notice err" style="margin-top:16px">{{ error }}</div>{% endif %}
+  {% if found is defined %}<div class="notice" style="margin-top:16px">{{ found }} Titel erkannt. Bitte kurz prüfen, korrigieren oder streichen – dann „In die Prüfliste“.</div>{% endif %}
+
+  <div class="panel">
+    <h2>Regalfoto</h2>
+    <form method="post" action="{{ base }}/import/foto" enctype="multipart/form-data" class="upload"
+          onsubmit="const b=this.querySelector('button');b.disabled=true;b.textContent='Wird gelesen … (bis 1 Min.)'">
+      <input type="file" name="files" accept="image/*" multiple required>
+      <button class="btn gold">Titel lesen</button>
+    </form>
+    <p class="small muted">Rücken gerade und scharf, eine Regalreihe pro Foto, bis zu 6 Fotos auf einmal. Ausgelesen wird über die
+      KI-Aufgabe in Home Assistant (Setup → Wiedergabe → Erfassung). Das Foto wird danach gelöscht.</p>
+  </div>
+
+  <div class="panel">
+    <h2>Titelliste</h2>
+    <form method="post" action="{{ base }}/import/liste">
+      <textarea name="text" rows="14" placeholder="Ein Titel pro Zeile, z. B.&#10;Der Pate [Blu-ray]&#10;Dune: Part Two [4K Ultra HD]&#10;Gladiator">{{ text }}</textarea>
+      <div class="fmt" style="margin-top:12px">
+        <span class="small muted">Format, wenn nicht angegeben:</span>
+        <label class="chip"><input type="radio" name="source" value="uhd"> UHD Blu-ray</label>
+        <label class="chip on"><input type="radio" name="source" value="bluray" checked> Blu-ray</label>
+        <label class="chip"><input type="radio" name="source" value="dvd"> DVD</label>
+      </div>
+      <div style="margin-top:14px"><button class="btn gold">In die Prüfliste</button></div>
+    </form>
+  </div>
+</div>
+<script>
+document.querySelectorAll(".fmt input[type=radio]").forEach(r => r.addEventListener("change", () =>
+  r.closest(".fmt").querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c.contains(r) ))));
+</script>
+{% endblock %}
