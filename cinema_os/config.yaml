@@ -2,7 +2,7 @@ name: Cinema OS
 version: "0.1.0"
 slug: cinema_os
 description: Filmsammlung und Heimkino für Home Assistant
-url: https://github.com/OWNER/cinema-os
+url: https://github.com/Nydijan/cinema-os
 arch:
   - amd64
   - aarch64
