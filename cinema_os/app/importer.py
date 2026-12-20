@@ -65,7 +65,8 @@ class Importer:
             return {"skipped": 1, "new": 0, "imported": 0}
         stats = {"skipped": 0, "new": 0, "imported": 0}
         for item in items:
-            if self.db.edition_exists(item["provider"], item.get("order_id"), item.get("store_id")):
+            source_key = item["disc"]["source"] if item.get("disc") else item["provider"]   # Discs: uhd/bluray/dvd
+            if self.db.edition_exists(source_key, item.get("order_id"), item.get("store_id")):
                 continue
             item.update(source=source, message_id=mid, disc=json.dumps(item["disc"]) if item.get("disc") else None)
             iid = self.db.add_import(item)
@@ -147,6 +148,9 @@ class Importer:
         return movie_id
 
     def ignore(self, import_id: int) -> None:
+        imp = self.db.get_import(import_id)
+        if not imp or imp["status"] == "imported":   # Übernommenes nicht nachträglich verwerfen (sonst Doppelung)
+            return
         self.db.update_import(import_id, status="ignored")
         self.on_change()
 

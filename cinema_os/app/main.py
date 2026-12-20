@@ -15,6 +15,7 @@ from fastapi.templating import Jinja2Templates
 from . import __version__
 from .config import DATA_DIR, load_settings
 from .db import DIGITAL, KINDS, SOURCES, Database
+from .receipts import MAX_MAIL_BYTES
 from .importer import Importer, ha_notifier
 from .mqtt import Publisher
 from .tmdb import TMDB, TMDBError, poster_url
@@ -59,6 +60,7 @@ app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 
 # Nur der Ingress-Proxy des Supervisors darf die App erreichen. Andere Add-ons im hassio-Netz kämen
 # sonst ohne Anmeldung an alle Routen. Für lokale Entwicklung: CINEMA_ALLOWED_PEERS="127.0.0.1".
+MAX_RESTORE_BYTES = 50_000_000   # JSON-Sicherung der Sammlung
 INGRESS_PEERS = {p.strip() for p in os.environ.get("CINEMA_ALLOWED_PEERS", "172.30.32.2").split(",") if p.strip()}
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
@@ -191,7 +193,8 @@ async def add_edition(request: Request, movie_id: int, source: str = Form(...), 
                       hdr: str = Form(""), audio: str = Form(""), cut: str = Form(""),
                       steelbook: str = Form(""), deep_link: str = Form(""), note: str = Form("")):
     if db.get_movie(movie_id):
-        db.add_edition(movie_id, dict(source=source, kind=kind, price=_price(price), purchase_date=purchase_date,
+        db.add_edition(movie_id, dict(source=source if source in SOURCES else "other",
+                                      kind=kind if kind in KINDS else "kauf", price=_price(price), purchase_date=purchase_date,
                                       video=video, hdr=hdr, audio=audio, cut=cut, steelbook=bool(steelbook),
                                       deep_link=deep_link.strip(), note=note))
         changed()
@@ -215,8 +218,10 @@ async def update_edition(request: Request, movie_id: int, edition_id: int, sourc
 
 @app.post("/film/{movie_id}/ausgabe/{edition_id}/loeschen")
 async def delete_edition(request: Request, movie_id: int, edition_id: int):
-    db.delete_edition(edition_id)
-    changed()
+    movie = db.get_movie(movie_id)
+    if movie and any(e["id"] == edition_id for e in movie["editions"]):   # nur Versionen dieses Films
+        db.delete_edition(edition_id)
+        changed()
     return go(request, f"/film/{movie_id}")
 
 
@@ -388,7 +393,8 @@ async def import_sync(request: Request):
 async def import_files(request: Request, files: list[UploadFile]):
     new = imported = 0
     for f in files[:500]:
-        r = await importer.ingest(await f.read(), source="upload")
+        # Über der Grenze liest der Parser die Mail ohnehin nicht; mehr als nötig nicht einlesen.
+        r = await importer.ingest(await f.read(MAX_MAIL_BYTES + 1), source="upload")
         new += r["new"]
         imported += r["imported"]
     changed()
@@ -470,9 +476,15 @@ async def export():
 
 @app.post("/import")
 async def import_json(request: Request, file: UploadFile):
+    raw = await file.read(MAX_RESTORE_BYTES + 1)
     try:
-        added = db.import_data(json.loads(await file.read()))
-    except (ValueError, KeyError):
+        if len(raw) > MAX_RESTORE_BYTES:
+            raise ValueError("Sicherung zu groß")
+        data = json.loads(raw)
+        if not isinstance(data, dict):
+            raise ValueError("Unbekanntes Format")
+        added = db.import_data(data)
+    except (ValueError, KeyError, TypeError, AttributeError):
         return go(request, "/einstellungen?importiert=-1")
     changed()
     return go(request, f"/einstellungen?importiert={added}")
