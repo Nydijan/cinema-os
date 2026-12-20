@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.4
+
+- Postfächer werden jetzt in der App unter **Setup → Postfächer** verwaltet. Die Zugangsdaten liegen nur im privaten Datenordner der App und werden nach dem Speichern nie wieder angezeigt. In der Home-Assistant-Konfiguration waren sie für Admins und Verwaltungswerkzeuge im Klartext lesbar.
+- Vorhandene Postfächer aus der Konfiguration werden beim ersten Start übernommen. Ein Hinweis erinnert daran, sie danach in der Konfiguration zu löschen.
+- Mails werden standardmäßig nur noch auf Knopfdruck abgerufen. Ein fester Takt lässt sich mit `mail_interval` (Minuten) weiter einstellen.
+
 ## 0.4.3
 
 Sicherheitsupdate aus einem Audit. Bitte zeitnah installieren.

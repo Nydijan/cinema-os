@@ -258,3 +258,7 @@ details[open] summary { margin-bottom: 14px; }
 .backlink:hover { border-color: var(--gold); color: var(--gold-2); }
 .backlink svg { width: 18px; height: 18px; }
 @media (max-width: 760px) { .backlink { left: 16px; top: 14px; } }
+.mailbox-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 6px 0; }
+.mailbox-row .btn { margin-left: auto; }
+.mailbox-form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.mailbox-form input { flex: 1 1 180px; }

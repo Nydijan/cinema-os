@@ -42,16 +42,9 @@ Cinema OS liest Kaufbelege aus deinem Postfach und trägt die Filme ein:
 - **Prime Video** (primevideo.com): Amazon nennt nicht, ob gekauft oder geliehen. Diese Filme landen in der Prüfliste.
 - **Amazon-Bestellungen** (bestellbestaetigung@amazon.de): Blu-rays, 4K UHDs und DVDs werden erkannt, andere Artikel übersprungen.
 
-Postfach eintragen unter Einstellungen → Apps → Cinema OS → Konfiguration → Postfächer:
+Postfach eintragen in Cinema OS unter **Setup → Postfächer**: Anzeigename, IMAP-Server (z. B. `imap.web.de`), Port 993, Benutzer, Passwort und Ordner (`INBOX`). Die Zugangsdaten liegen nur im privaten Datenordner der App und werden nach dem Speichern nicht mehr angezeigt. Am besten ein App-Passwort des Mailanbieters verwenden.
 
-```yaml
-- name: web.de
-  host: imap.web.de
-  port: 993
-  username: deine@adresse.de
-  password: dein-passwort
-  folder: INBOX
-```
+Ältere Versionen haben die Postfächer in der App-Konfiguration von Home Assistant gespeichert. Dort sind sie für Admins und Verwaltungswerkzeuge im Klartext lesbar. Cinema OS übernimmt sie beim ersten Start automatisch; danach die Einträge in der Konfiguration löschen.
 
 Bei web.de und GMX muss der IMAP-Zugriff in den Postfach-Einstellungen eingeschaltet sein. Cinema OS liest nur, es verändert, verschiebt oder markiert keine Mails.
-`mail_since` legt fest, ab welchem Datum Belege gelesen werden. `mail_interval` ist der Abstand zwischen zwei Abrufen in Minuten.
+`mail_since` legt fest, ab welchem Datum Belege gelesen werden. Mails werden standardmäßig nur abgerufen, wenn du in der Prüfliste auf „Abrufen“ klickst. Wer einen festen Takt möchte, trägt bei `mail_interval` den Abstand in Minuten ein (mindestens 10, `0` = nur auf Knopfdruck).
