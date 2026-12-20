@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.3
+
+Sicherheitsupdate aus einem Audit. Bitte zeitnah installieren.
+
+- Filmtitel und Kategorienamen können im Lösch-Dialog keinen Code mehr ausführen.
+- Mailabruf prüft das Zertifikat des Mailservers. Belege zählen nur noch von den echten Absenderdomains von Apple, Amazon und Prime Video; Mails mit fehlgeschlagenem DMARC werden ignoriert.
+- Die App ist nur noch über Home Assistant (Ingress) erreichbar, nicht mehr direkt von anderen Add-ons. Formulare von fremden Webseiten werden abgelehnt.
+- Präparierte Mails können die App nicht mehr lahmlegen; eine unlesbare Mail blockiert den Abruf nicht mehr und wird in der Oberfläche gemeldet.
+- Bilder aus Belegen nur noch von Apples Bildserver; Bildpfade und Kategoriefarben werden geprüft.
+- Pakete aktualisiert: FastAPI 0.168.3 (Starlette 1.11.2), python-multipart 0.0.37.
+- Kleinere Korrekturen: Versionen nur am eigenen Film löschbar, übernommene Belege nicht mehr verwerfbar, Disc-Dubletten werden erkannt, Größengrenzen für Uploads und Sicherungen.
+
 ## 0.4.2
 
 - Detailseite: eigener „Zurück“-Knopf oben links (für die Home-Assistant-App auf iOS ohne Zurück-Geste). Führt an die Stelle zurück, von der du kamst.
