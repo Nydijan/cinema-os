@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.2
+
+- Setup am Handy: Kategorien-Zeilen sauber zweizeilig (Beschriftungen überlappten), Dateifeld der Datensicherung bleibt im Rahmen.
+
 ## 0.5.1
 
 - Abspielen findet Links jetzt auch für Filme ohne Beleg: über JustWatch (Treffer per TMDB-ID, Apple TV und Prime Video), den Apple-Katalog und die iTunes-Suche. Gefundene Links werden gespeichert.
