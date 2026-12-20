@@ -29,16 +29,32 @@ SENSORS = {
 }
 
 
+def supervisor_token() -> str | None:
+    """Token aus der Umgebung oder aus der s6-Umgebungsdatei des Basis-Images."""
+    token = os.environ.get("SUPERVISOR_TOKEN")
+    if token:
+        return token
+    for path in ("/run/s6/container_environment/SUPERVISOR_TOKEN", "/var/run/s6/container_environment/SUPERVISOR_TOKEN"):
+        try:
+            return open(path).read().strip() or None
+        except OSError:
+            continue
+    return None
+
+
 def supervisor_mqtt() -> dict | None:
     """Zugangsdaten des Mosquitto-Brokers vom Supervisor holen."""
-    token = os.environ.get("SUPERVISOR_TOKEN")
+    token = supervisor_token()
     if not token:
+        log.info("Kein Supervisor-Token gefunden, Sensoren bleiben aus")
         return None
     try:
         r = httpx.get("http://supervisor/services/mqtt", timeout=5,
                       headers={"Authorization": f"Bearer {token}"})
         r.raise_for_status()
-        return r.json().get("data")
+        data = r.json().get("data")
+        log.info("MQTT-Broker vom Supervisor: %s:%s", data.get("host"), data.get("port"))
+        return data
     except (httpx.HTTPError, ValueError) as e:
         log.info("Kein MQTT-Dienst verfügbar: %s", e)
         return None
@@ -102,7 +118,10 @@ class Publisher:
             c.username_pw_set(creds["username"], creds.get("password"))
         c.will_set(AVAIL_TOPIC, "offline", retain=True)
 
-        def on_connect(client, *_):
+        def on_connect(client, userdata, flags, reason_code, properties=None):
+            if reason_code.is_failure:
+                log.warning("MQTT-Anmeldung abgelehnt: %s", reason_code)
+                return
             for topic, cfg in discovery_messages():
                 client.publish(topic, json.dumps(cfg), retain=True)
             client.publish(AVAIL_TOPIC, "online", retain=True)

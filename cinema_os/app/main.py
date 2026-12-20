@@ -15,7 +15,8 @@ from .db import DIGITAL, KINDS, SOURCES, Database
 from .mqtt import Publisher
 from .tmdb import TMDB, TMDBError, poster_url
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s", force=True)
+logging.getLogger("cinema_os").info("Cinema OS %s startet", __import__("app").__version__)
 HERE = Path(__file__).parent
 
 settings = load_settings()
