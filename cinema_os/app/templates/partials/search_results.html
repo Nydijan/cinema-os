@@ -5,7 +5,7 @@
   <div class="result">
     {% if r.poster %}<img src="{{ r.poster }}" alt="" loading="lazy">{% else %}<div class="ph"></div>{% endif %}
     <div>
-      <h3>{{ r.title }} {% if r.year %}<span class="muted" style="font-family:var(--body);font-size:.9rem">({{ r.year }})</span>{% endif %}</h3>
+      <h3>{% if r.media == 'tv' %}<span class="badge tvb">Serie</span> {% endif %}{{ r.title }} {% if r.year %}<span class="muted" style="font-family:var(--body);font-size:.9rem">({{ r.year }})</span>{% endif %}</h3>
       {% if r.overview %}<p>{{ r.overview }}</p>{% endif %}
       {% if r.owned_id %}
         <span class="badge k4">Schon in der Sammlung</span>
@@ -13,6 +13,8 @@
       {% endif %}
       <form method="post" action="{{ base }}/hinzufuegen" style="{{ 'margin-top:10px' if r.owned_id }}">
         <input type="hidden" name="tmdb_id" value="{{ r.tmdb_id }}">
+        <input type="hidden" name="media" value="{{ r.media }}">
+        {% if r.media == 'tv' %}<input name="season" placeholder="Staffel (z. B. 1 oder komplett)" style="max-width:220px">{% endif %}
         <input type="hidden" name="title" value="{{ r.title }}">
         <input type="hidden" name="year" value="{{ r.year or '' }}">
         <select name="source">{% for k, v in SOURCES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>

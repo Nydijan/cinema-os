@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0
+
+- Neu: Serien. Suche, Hinzufügen und Neu-Zuordnen finden Filme und Serien (auch Miniserien wie „Dune – Der Wüstenplanet“). Versionen haben eine Staffel (z. B. 2, 1–3, komplett).
+- Serienkäufe aus Apple-, Prime- und Amazon-Belegen werden jetzt übernommen; die Staffel wird aus dem Titel gelesen.
+- Sammlung: Filter „Nur Filme / Nur Serien“, Serien-Kennzeichnung am Poster, eigene Kachel „Serien“ auf Home.
+- Neu: Wertungen von IMDb, Rotten Tomatoes und Metacritic über OMDb (kostenloser Schlüssel in der App-Konfiguration). Sortierung nach IMDb-Wertung.
+- Datenbank: Filme und Serien mit gleicher TMDB-ID können nebeneinander stehen (Umstellung beim ersten Start, automatisch).
+
 ## 0.5.2
 
 - Setup am Handy: Kategorien-Zeilen sauber zweizeilig (Beschriftungen überlappten), Dateifeld der Datensicherung bleibt im Rahmen.

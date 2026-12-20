@@ -62,3 +62,13 @@ Disc-Eingang. Die Geräte wählst du unter Setup → Wiedergabe; ohne Auswahl sc
 - **Barcode scannen:** Hinzufügen → Barcode scannen. Die Live-Kamera braucht HTTPS; ohne HTTPS geht „Foto vom Barcode“.
 - **Regalfoto oder Liste:** Fotos werden über eine KI-Aufgabe (ai_task) in Home Assistant gelesen. Die Titel kannst du
   vor dem Import korrigieren. Dafür braucht die App Schreibzugriff auf den Medienordner (das Foto wird danach gelöscht).
+
+## Serien
+
+Serien erscheinen bei der Suche mit dem Zusatz „Serie“. Jede Version kann eine Staffel tragen (z. B. `2`, `1–3`
+oder `komplett`). Serienkäufe aus Belegen werden automatisch zugeordnet.
+
+## Wertungen (OMDb)
+
+Mit einem kostenlosen Schlüssel von omdbapi.com (Option `omdb_key`) zeigt die Filmseite IMDb-, Rotten-Tomatoes- und
+Metacritic-Wertungen. Sie werden beim Öffnen eines Films geholt und 30 Tage zwischengespeichert.

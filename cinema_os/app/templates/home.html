@@ -12,6 +12,7 @@
   {% else %}
   <div class="stats">
     <a class="stat hl" href="{{ base }}/sammlung"><b>{{ stats.movies }}</b><span>Filme</span></a>
+    {% if stats.series %}<a class="stat" href="{{ base }}/sammlung?art=tv"><b>{{ stats.series }}</b><span>Serien</span></a>{% endif %}
     <div class="stat"><b>{{ stats.uhd }}</b><span>in 4K</span></div>
     <div class="stat"><b>{{ stats.unwatched }}</b><span>ungesehen</span></div>
     <div class="stat"><b>{{ stats.apple }}</b><span>Apple TV</span></div>

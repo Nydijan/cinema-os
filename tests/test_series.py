@@ -1,0 +1,100 @@
+"""Serien: Suche, Import von Staffelkäufen, eigene TMDB-IDs neben Filmen."""
+import asyncio
+
+from test_import import client, upload  # noqa: F401
+
+
+def test_season_parsing():
+    from app.tmdb import season_in_title, tv_queries
+    assert season_in_title("The Boys - Staffel 2") == "2"
+    assert season_in_title("Game of Thrones - Die komplette 1. Staffel [Blu-ray]") == "1"
+    assert season_in_title("Staffel 1-3") == "1–3"
+    assert season_in_title("Breaking Bad: Die komplette Serie") == "komplett"
+    assert tv_queries("Dune: Der Wüstenplanet - Der TV-Mehrteiler")[0] == "Dune: Der Wüstenplanet"
+
+
+def test_search_includes_series(client):
+    r = client.get("/hinzufuegen", params={"q": "The Boys"}, headers={"HX-Request": "true"})
+    assert "Serie</span> The Boys" in r.text and 'name="media" value="tv"' in r.text
+
+
+def test_add_series_with_season_and_same_id_as_movie(client):
+    db = client.main.db
+    client.post("/hinzufuegen", data={"tmdb_id": "253412", "media": "movie", "source": "apple", "kind": "kauf"})
+    client.post("/hinzufuegen", data={"tmdb_id": "253412", "media": "tv", "source": "amazon", "kind": "kauf",
+                                      "season": "2"})
+    items = {m["title"]: m for m in db.list_movies()}
+    assert set(items) == {"Everest", "Everest Rescue"}
+    show = db.get_movie(items["Everest Rescue"]["id"])
+    assert show["media"] == "tv" and show["seasons"] == 4 and show["imdb_id"] == "tt1190634"
+    assert show["editions"][0]["season"] == "2"
+    assert [m["title"] for m in db.list_movies(media="tv")] == ["Everest Rescue"]
+    stats = db.stats()
+    assert stats["movies"] == 1 and stats["series"] == 1
+    page = client.get(f"/film/{show['id']}").text
+    assert "Serie · 4 Staffeln" in page and "Staffel 2" in page and 'name="season"' in page
+    assert "themoviedb.org/tv/253412" in page
+    grid = client.get("/sammlung", params={"art": "tv"}).text
+    assert "Everest Rescue" in grid and ">Everest<" not in grid
+
+
+def test_import_season_purchase(client):
+    db, imp = client.main.db, client.main.importer
+    iid = db.add_import({"provider": "amazon", "order_id": "D01-1", "raw_title": "The Boys - Staffel 2",
+                         "title": "The Boys - Staffel 2", "kind": "kauf", "media": "tv", "source": "mail", "price": 19.99})
+    assert asyncio.run(imp.match(iid)) is True          # eindeutige Serie → direkt übernommen
+    show = db.list_movies(media="tv")[0]
+    full = db.get_movie(show["id"])
+    assert full["title"] == "The Boys" and full["editions"][0]["season"] == "2"
+    assert full["editions"][0]["source"] == "amazon" and full["editions"][0]["price"] == 19.99
+
+
+def test_pick_series_for_movie_queue_item(client):
+    db, imp = client.main.db, client.main.importer
+    iid = db.add_import({"provider": "amazon", "order_id": "D01-2", "raw_title": "Dune: Der Wüstenplanet - Der TV-Mehrteiler",
+                         "title": "x", "kind": "offen", "media": "movie", "source": "mail"})
+    r = client.post(f"/import/{iid}/uebernehmen", data={"tmdb_id": "76479", "media": "tv", "kind": "kauf"},
+                    follow_redirects=False)
+    assert r.status_code == 303
+    assert db.list_movies(media="tv")[0]["title"] == "The Boys"
+
+
+def test_relink_movie_to_series(client):
+    db = client.main.db
+    mid = db.add_movie({"title": "Dune Mehrteiler"})
+    db.add_edition(mid, {"source": "amazon", "kind": "kauf", "note": "Dune - Staffel 1"})
+    r = client.get(f"/film/{mid}/zuordnen", params={"q": "The Boys"})
+    assert "Serie</span> The Boys" in r.text
+    client.post(f"/film/{mid}/zuordnen", data={"tmdb_id": "76479", "media": "tv"})
+    m = db.get_movie(mid)
+    assert m["media"] == "tv" and m["editions"][0]["season"] == "1"
+
+
+def test_omdb_ratings_on_movie_page(client, monkeypatch):
+    import httpx
+    from app import omdb
+    client.main.settings.omdb_key = "k"
+    calls = []
+
+    def handler(request):
+        calls.append(str(request.url))
+        assert request.url.params["i"] == "tt1190634" and request.url.params["apikey"] == "k"
+        return httpx.Response(200, json={"Response": "True", "imdbRating": "8.6", "imdbVotes": "700,000",
+                                         "Ratings": [{"Source": "Rotten Tomatoes", "Value": "93%"},
+                                                     {"Source": "Metacritic", "Value": "74/100"}]})
+    real = httpx.AsyncClient
+    monkeypatch.setattr(omdb.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    client.post("/hinzufuegen", data={"tmdb_id": "76479", "media": "tv", "source": "amazon", "kind": "kauf"})
+    mid = client.main.db.list_movies()[0]["id"]
+    page = client.get(f"/film/{mid}").text
+    assert "IMDb</b> 8.6" in page and "Rotten Tomatoes</b> 93%" in page and "Metacritic</b> 74" in page
+    client.get(f"/film/{mid}")
+    assert len(calls) == 1                                    # gecacht
+    sorted_ = client.get("/sammlung", params={"sort": "imdb"})
+    assert sorted_.status_code == 200
+
+
+def test_omdb_off_without_key(client):
+    client.post("/hinzufuegen", data={"tmdb_id": "253412", "media": "movie", "source": "apple", "kind": "kauf"})
+    mid = client.main.db.list_movies()[0]["id"]
+    assert "class=\"ratings\"" not in client.get(f"/film/{mid}").text

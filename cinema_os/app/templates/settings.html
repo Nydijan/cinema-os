@@ -88,6 +88,7 @@
       </div>
       <div class="sub">Erfassung</div>
       {{ pick("ai_task", "KI-Aufgabe für Regalfotos", ents.ai_task, ai_task, '– keine –') }}
+      <p class="small muted" style="grid-column:1/-1">Wertungen (IMDb, Rotten Tomatoes, Metacritic): {{ 'aktiv über OMDb' if omdb_key else 'aus – einen kostenlosen OMDb-Schlüssel kannst du in der App-Konfiguration eintragen (omdbapi.com).' }}</p>
       <p class="small muted" style="grid-column:1/-1">Barcode-Datenbank: {{ 'EAN-Search (eigener Schlüssel) + UPCitemdb' if ean_key else 'UPCitemdb (frei, ca. 100 Abfragen am Tag). Einen EAN-Search-Schlüssel kannst du optional in der App-Konfiguration eintragen.' }}</p>
       <div><button class="btn gold">Speichern</button></div>
     </form>

@@ -18,7 +18,7 @@ from . import __version__
 from .config import DATA_DIR, load_settings
 from .db import DIGITAL, KINDS, SOURCES, Database
 from .receipts import MAX_MAIL_BYTES
-from . import ha, player, scan
+from . import ha, omdb, player, scan
 from .importer import Importer, ha_notifier
 from .mailboxes import MailboxError, MailboxStore
 from .mqtt import Publisher
@@ -92,7 +92,12 @@ templates.env.globals.update(SOURCES=SOURCES, KINDS=KINDS, version=__version__, 
 templates.env.filters["euro"] = lambda v: f"{v:,.2f} €".replace(",", "X").replace(".", ",").replace("X", ".") \
     if v is not None else "–"
 templates.env.filters["datum"] = lambda d: ".".join(reversed(d[:10].split("-"))) if d else ""
-from .tmdb import is_box as _is_box
+from .tmdb import is_box as _is_box, season_in_title as _season_in_title
+
+
+def _is_tv(title: str) -> bool:
+    from .tmdb import TV_WORDS
+    return bool(title and (TV_WORDS.search(title) or _season_in_title(title)))
 templates.env.globals["is_box"] = _is_box
 templates.env.globals["best_edition"] = player.best_edition
 templates.env.globals["playable"] = player.playable
@@ -100,6 +105,14 @@ templates.env.filters["fromjson"] = lambda s: json.loads(s) if s else None
 templates.env.filters["zeit"] = lambda d: (__import__("datetime").datetime.fromisoformat(d).astimezone()
                                            .strftime("%d.%m.%Y %H:%M")) if d else "noch nie"
 templates.env.filters["runtime"] = lambda m: f"{m // 60} Std. {m % 60} Min." if m else ""
+
+
+def pick(tmdb_id, media: str = "") -> tuple[int | None, str]:
+    """Treffer aus Formularen: '123' + media oder kombiniert 'tv:123'."""
+    val = str(tmdb_id or "").strip()
+    if ":" in val:
+        media, val = val.split(":", 1)
+    return (int(val) if val.isdigit() else None), ("tv" if media == "tv" else "movie")
 
 
 def base(request: Request) -> str:
@@ -144,10 +157,12 @@ async def hero_part(request: Request, movie_id: int):
 
 @app.get("/sammlung", response_class=HTMLResponse)
 async def collection(request: Request, q: str = "", genre: str = "", source: str = "",
-                     sort: str = "added", alle: int = 0, kategorie: str = ""):
+                     sort: str = "added", alle: int = 0, kategorie: str = "", art: str = ""):
     tag = int(kategorie) if kategorie.isdigit() else None
-    movies = db.list_movies(q=q, genre=genre, source=source, sort=sort, only_owned=not alle and not tag, tag=tag)
-    ctx = dict(movies=movies, q=q, genre=genre, source=source, sort=sort, alle=alle, kategorie=tag,
+    art = art if art in ("movie", "tv") else ""
+    movies = db.list_movies(q=q, genre=genre, source=source, sort=sort, only_owned=not alle and not tag, tag=tag,
+                            media=art)
+    ctx = dict(movies=movies, q=q, genre=genre, source=source, sort=sort, alle=alle, kategorie=tag, art=art,
                genres=db.genres(), tags=db.tags(), page="collection")
     if request.headers.get("HX-Request") and request.headers.get("HX-Target") == "grid":
         return render(request, "partials/grid.html", **ctx)
@@ -159,7 +174,26 @@ async def movie_page(request: Request, movie_id: int):
     movie = db.get_movie(movie_id)
     if not movie:
         return go(request, "/sammlung")
+    if settings.omdb_key and movie.get("tmdb_id") and omdb.stale(movie.get("omdb")):
+        await refresh_omdb(movie)
     return render(request, "movie.html", m=movie, digital=DIGITAL, tags=db.tags(), page="collection")
+
+
+async def refresh_omdb(movie: dict) -> None:
+    """Wertungen holen (höchstens alle 30 Tage, nach Fehlern frühestens am nächsten Tag)."""
+    imdb_id = movie.get("imdb_id")
+    if not imdb_id and tmdb:
+        try:
+            imdb_id = await tmdb.imdb_id(movie["tmdb_id"], movie.get("media", "movie"))
+        except TMDBError:
+            imdb_id = None
+    if not imdb_id:
+        data = {"fetched": __import__("datetime").datetime.now(__import__("datetime").timezone.utc)
+                .isoformat(timespec="seconds"), "error": "keine IMDb-ID"}
+    else:
+        data = await omdb.ratings(imdb_id, settings.omdb_key)
+    db.set_omdb(movie["id"], imdb_id, data)
+    movie["imdb_id"], movie["omdb"] = imdb_id or movie.get("imdb_id"), data
 
 
 @app.get("/hinzufuegen", response_class=HTMLResponse)
@@ -167,9 +201,9 @@ async def add_page(request: Request, q: str = "", jahr: str = ""):
     results, error = [], None
     if q and tmdb:
         try:
-            results = await tmdb.search(q, int(jahr) if jahr.isdigit() else None)
+            results = await tmdb.search(q, int(jahr) if jahr.isdigit() else None, tv=True)
             for r in results:
-                r["owned_id"] = db.find_by_tmdb(r["tmdb_id"])
+                r["owned_id"] = db.find_by_tmdb(r["tmdb_id"], r["media"])
         except TMDBError as e:
             error = str(e)
     ctx = dict(q=q, jahr=jahr, results=results, error=error, page="add")
@@ -179,14 +213,16 @@ async def add_page(request: Request, q: str = "", jahr: str = ""):
 
 
 @app.post("/hinzufuegen")
-async def add_movie(request: Request, tmdb_id: int | None = Form(None), title: str = Form(""),
+async def add_movie(request: Request, tmdb_id: str = Form(""), media: str = Form("movie"), title: str = Form(""),
                     year: str = Form(""), source: str = Form("apple"), kind: str = Form("kauf"),
-                    price: str = Form(""), purchase_date: str = Form(""), video: str = Form("")):
+                    price: str = Form(""), purchase_date: str = Form(""), video: str = Form(""),
+                    season: str = Form("")):
+    tmdb_id, media = pick(tmdb_id, media)
     if tmdb_id and tmdb:
         try:
-            data = await tmdb.details(tmdb_id)
+            data = await tmdb.details(tmdb_id, media)
         except TMDBError:
-            data = {"tmdb_id": tmdb_id, "title": title or f"TMDB {tmdb_id}",
+            data = {"tmdb_id": tmdb_id, "title": title or f"TMDB {tmdb_id}", "media": media,
                     "year": int(year) if year.isdigit() else None}
     elif title.strip():
         data = {"title": title.strip(), "year": int(year) if year.isdigit() else None}
@@ -197,6 +233,7 @@ async def add_movie(request: Request, tmdb_id: int | None = Form(None), title: s
         "source": source if source in SOURCES else "other",
         "kind": kind if kind in KINDS else "kauf",
         "price": _price(price), "purchase_date": purchase_date, "video": video,
+        "season": season.strip() if media == "tv" else None,
     })
     changed()
     return go(request, f"/film/{movie_id}")
@@ -310,7 +347,7 @@ async def settings_page(request: Request, importiert: int | None = None, meldung
                   mail_interval=settings.mail_interval, last_sync=db.meta_get("last_sync"), importiert=importiert,
                   postfach=postfach,
                   player=cfg, ents=ents, avr_sources=sources.get(cfg["avr"], []), ha_error=ha_error, ai_task=ai,
-                  ean_key=bool(settings.ean_search_token), meldung=meldung, page="settings")
+                  ean_key=bool(settings.ean_search_token), omdb_key=bool(settings.omdb_key), meldung=meldung, page="settings")
 
 
 @app.post("/einstellungen/wiedergabe")
@@ -352,7 +389,7 @@ async def link_test(request: Request, q: str = "", quelle: str = "apple"):
         titles = [movie["title"], movie.get("original_title")] if movie else [q]
         async with httpx.AsyncClient(timeout=10) as client:
             found = await find(quelle, titles, movie and movie.get("year"), movie and movie.get("tmdb_id"),
-                               client, report)
+                               client, report, media=(movie or {}).get("media", "movie"))
     return render(request, "partials/linktest.html", q=q, quelle=quelle, report=report, found=found, movie=movie)
 
 
@@ -407,7 +444,7 @@ async def scan_result(request: Request, ean: str = "", q: str = ""):
     results, error = [], None
     if query and tmdb:
         try:
-            results = (await tmdb.search(query))[:6]
+            results = (await tmdb.search(query, tv=bool(fmt.get("media") == "tv" or _is_tv(raw))))[:6]
         except TMDBError as e:
             error = str(e)
     return render(request, "partials/scan_result.html", ean=code, product=product, raw=raw, fmt=fmt, q=query,
@@ -415,7 +452,7 @@ async def scan_result(request: Request, ean: str = "", q: str = ""):
 
 
 @app.post("/scannen/speichern", response_class=HTMLResponse)
-async def scan_save(request: Request, ean: str = Form(...), tmdb_id: int | None = Form(None), source: str = Form("bluray"),
+async def scan_save(request: Request, ean: str = Form(...), tmdb_id: str = Form(""), source: str = Form("bluray"),
                     raw: str = Form(""), steelbook: str = Form(""), box: str = Form("")):
     code = scan.valid_ean(ean)
     if not code:
@@ -431,13 +468,17 @@ async def scan_save(request: Request, ean: str = Form(...), tmdb_id: int | None 
         resp = HTMLResponse("")
         resp.headers["HX-Redirect"] = f"{base(request)}/film/{movie_id}/aufteilen"
         return resp
+    tmdb_id, media = pick(tmdb_id)
     if not tmdb_id or not tmdb:
         return toast("Bitte einen Film auswählen.", False)
     try:
-        data = await tmdb.details(tmdb_id)
+        data = await tmdb.details(tmdb_id, media)
     except TMDBError as e:
         return toast(str(e), False)
     movie_id = db.add_movie(data)
+    if media == "tv":
+        from .tmdb import season_in_title
+        edition["season"] = season_in_title(raw)
     db.add_edition(movie_id, edition)
     changed()
     return render(request, "partials/scan_saved.html", title=data["title"], movie_id=movie_id,
@@ -496,7 +537,7 @@ async def relink_search(request: Request, movie_id: int, q: str = ""):
     results, error = [], None
     if tmdb:
         try:
-            results = await tmdb.search(q)
+            results = await tmdb.search(q, tv=True)
         except TMDBError as e:
             error = str(e)
     else:
@@ -505,18 +546,24 @@ async def relink_search(request: Request, movie_id: int, q: str = ""):
 
 
 @app.post("/film/{movie_id}/zuordnen")
-async def relink_save(request: Request, movie_id: int, tmdb_id: int = Form(...)):
-    if not tmdb or not db.get_movie(movie_id):
+async def relink_save(request: Request, movie_id: int, tmdb_id: str = Form(...), media: str = Form("movie")):
+    tmdb_id, media = pick(tmdb_id, media)
+    if not tmdb or not tmdb_id or not db.get_movie(movie_id):
         return go(request, f"/film/{movie_id}")
     try:
-        data = await tmdb.details(tmdb_id)
+        data = await tmdb.details(tmdb_id, media)
     except TMDBError:
         return go(request, f"/film/{movie_id}/zuordnen")
     from .tmdb import cut_in_title
+    from .tmdb import season_in_title
     for e in db.get_movie(movie_id)["editions"]:
-        cut = None if e["cut"] else cut_in_title(e["note"] or "")
-        if cut:
-            db.update_edition(e["id"], {"cut": cut})
+        upd = {}
+        if not e["cut"] and cut_in_title(e["note"] or ""):
+            upd["cut"] = cut_in_title(e["note"] or "")
+        if media == "tv" and not e.get("season") and season_in_title(e["note"] or ""):
+            upd["season"] = season_in_title(e["note"] or "")
+        if upd:
+            db.update_edition(e["id"], upd)
     target = db.relink_movie(movie_id, data)
     changed()
     return go(request, f"/film/{target}")
@@ -649,15 +696,18 @@ async def import_search(request: Request, import_id: int, q: str = ""):
     results, error = [], None
     if tmdb:
         try:
-            results = await tmdb.search(q)
+            results = await tmdb.search(q, tv=True)
         except TMDBError as e:
             error = str(e)
     return render(request, "import_search.html", imp=imp, q=q, results=results, error=error, page="import")
 
 
 @app.post("/import/{import_id}/uebernehmen")
-async def import_accept(request: Request, import_id: int, kind: str = Form(""), tmdb_id: int | None = Form(None)):
-    movie_id = await importer.accept(import_id, kind=kind or None, tmdb_id=tmdb_id)
+async def import_accept(request: Request, import_id: int, kind: str = Form(""), tmdb_id: str = Form(""),
+                        media: str = Form("")):
+    picked, media = pick(tmdb_id, media)
+    movie_id = await importer.accept(import_id, kind=kind or None, tmdb_id=picked, media=media if picked else None)
+    tmdb_id = picked
     changed()
     if request.headers.get("HX-Request"):
         return HTMLResponse("")

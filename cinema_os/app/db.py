@@ -6,12 +6,16 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS movies (
     id INTEGER PRIMARY KEY,
-    tmdb_id INTEGER UNIQUE,
+    tmdb_id INTEGER,
+    media TEXT NOT NULL DEFAULT 'movie',
+    imdb_id TEXT,
+    omdb TEXT,
+    seasons INTEGER,
     title TEXT NOT NULL,
     original_title TEXT,
     year INTEGER,
@@ -27,7 +31,8 @@ CREATE TABLE IF NOT EXISTS movies (
     trailer_key TEXT,
     watched INTEGER DEFAULT 0,
     added_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    UNIQUE (tmdb_id, media)
 );
 CREATE TABLE IF NOT EXISTS editions (
     id INTEGER PRIMARY KEY,
@@ -121,10 +126,46 @@ def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+MOVIE_COLS = ("id, tmdb_id, title, original_title, year, runtime, overview, genres, director, \"cast\", poster_path, "
+              "backdrop_path, collection_name, rating, trailer_key, watched, added_at, updated_at")
+
+
+def migrate_movies_v5(path: Path) -> None:
+    """Bis Schema 4 war tmdb_id allein eindeutig. Serien haben eigene TMDB-IDs, die mit Film-IDs
+    kollidieren können – daher Neuaufbau mit UNIQUE(tmdb_id, media) und Spalten für Serien/OMDb."""
+    c = sqlite3.connect(path)
+    try:
+        cols = {r[1] for r in c.execute("PRAGMA table_info(movies)")}
+        if not cols or "media" in cols:
+            return
+        c.execute("PRAGMA foreign_keys = OFF")
+        c.executescript(f"""
+            BEGIN;
+            CREATE TABLE movies_v5 (
+                id INTEGER PRIMARY KEY, tmdb_id INTEGER, media TEXT NOT NULL DEFAULT 'movie', imdb_id TEXT,
+                omdb TEXT, seasons INTEGER, title TEXT NOT NULL, original_title TEXT, year INTEGER, runtime INTEGER,
+                overview TEXT, genres TEXT DEFAULT '[]', director TEXT, cast TEXT DEFAULT '[]', poster_path TEXT,
+                backdrop_path TEXT, collection_name TEXT, rating REAL, trailer_key TEXT, watched INTEGER DEFAULT 0,
+                added_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE (tmdb_id, media));
+            INSERT INTO movies_v5 ({MOVIE_COLS}) SELECT {MOVIE_COLS} FROM movies;
+            DROP TABLE movies;
+            ALTER TABLE movies_v5 RENAME TO movies;
+            COMMIT;
+        """)
+        bad = c.execute("PRAGMA foreign_key_check").fetchall()
+        if bad:
+            raise RuntimeError(f"Fremdschlüssel nach Migration fehlerhaft: {bad[:3]}")
+    finally:
+        c.execute("PRAGMA foreign_keys = ON")
+        c.close()
+
+
 class Database:
     def __init__(self, path: Path):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        if self.path.exists():
+            migrate_movies_v5(self.path)
         with self.conn() as c:
             c.executescript(SCHEMA)
             if not c.execute("SELECT value FROM meta WHERE key='tags_seeded'").fetchone():
@@ -135,6 +176,11 @@ class Database:
             cols = {r["name"] for r in c.execute("PRAGMA table_info(editions)")}
             if "ean" not in cols:
                 c.execute("ALTER TABLE editions ADD COLUMN ean TEXT")
+            if "season" not in cols:
+                c.execute("ALTER TABLE editions ADD COLUMN season TEXT")
+            icols = {r["name"] for r in c.execute("PRAGMA table_info(imports)")}
+            if "match_media" not in icols:
+                c.execute("ALTER TABLE imports ADD COLUMN match_media TEXT")
             c.execute("CREATE INDEX IF NOT EXISTS idx_editions_ean ON editions(ean)")
             c.execute("INSERT OR REPLACE INTO meta VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
 
@@ -152,18 +198,20 @@ class Database:
     # ---------- Filme ----------
     def add_movie(self, data: dict) -> int:
         """Legt einen Film an oder gibt die ID eines vorhandenen (gleiche TMDB-ID) zurück."""
+        media = "tv" if data.get("media") == "tv" else "movie"
         with self.conn() as c:
             if data.get("tmdb_id"):
-                row = c.execute("SELECT id FROM movies WHERE tmdb_id=?", (data["tmdb_id"],)).fetchone()
+                row = c.execute("SELECT id FROM movies WHERE tmdb_id=? AND media=?", (data["tmdb_id"], media)).fetchone()
                 if row:
                     return row["id"]
             ts = now()
             cur = c.execute(
-                """INSERT INTO movies (tmdb_id, title, original_title, year, runtime, overview, genres,
-                   director, cast, poster_path, backdrop_path, collection_name, rating, trailer_key,
-                   added_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                """INSERT INTO movies (tmdb_id, media, imdb_id, seasons, title, original_title, year, runtime, overview,
+                   genres, director, cast, poster_path, backdrop_path, collection_name, rating, trailer_key,
+                   added_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
-                    data.get("tmdb_id"), data["title"], data.get("original_title"), data.get("year"),
+                    data.get("tmdb_id"), media, data.get("imdb_id"), data.get("seasons"),
+                    data["title"], data.get("original_title"), data.get("year"),
                     data.get("runtime"), data.get("overview"), json.dumps(data.get("genres") or []),
                     data.get("director"), json.dumps(data.get("cast") or []), data.get("poster_path"),
                     data.get("backdrop_path"), data.get("collection_name"), data.get("rating"),
@@ -187,7 +235,9 @@ class Database:
         """Ordnet einem Film andere TMDB-Daten zu. Gibt es den Ziel-Film schon,
         wandern Versionen, Kategorien und „gesehen“ dorthin und der alte Eintrag entfällt."""
         with self.conn() as c:
-            other = c.execute("SELECT id FROM movies WHERE tmdb_id=? AND id<>?", (data.get("tmdb_id"), movie_id)).fetchone()
+            media = "tv" if data.get("media") == "tv" else "movie"
+            other = c.execute("SELECT id FROM movies WHERE tmdb_id=? AND media=? AND id<>?",
+                              (data.get("tmdb_id"), media, movie_id)).fetchone()
             if other:
                 target = other["id"]
                 c.execute("UPDATE editions SET movie_id=? WHERE movie_id=?", (target, movie_id))
@@ -199,10 +249,10 @@ class Database:
                 c.execute("DELETE FROM movies WHERE id=?", (movie_id,))
                 return target
             c.execute(
-                """UPDATE movies SET tmdb_id=?, title=?, original_title=?, year=?, runtime=?, overview=?, genres=?,
-                   director=?, cast=?, poster_path=?, backdrop_path=?, collection_name=?, rating=?, trailer_key=?,
-                   updated_at=? WHERE id=?""",
-                (data.get("tmdb_id"), data["title"], data.get("original_title"), data.get("year"), data.get("runtime"),
+                """UPDATE movies SET tmdb_id=?, media=?, imdb_id=?, seasons=?, omdb=NULL, title=?, original_title=?,
+                   year=?, runtime=?, overview=?, genres=?, director=?, cast=?, poster_path=?, backdrop_path=?,
+                   collection_name=?, rating=?, trailer_key=?, updated_at=? WHERE id=?""",
+                (data.get("tmdb_id"), media, data.get("imdb_id"), data.get("seasons"), data["title"], data.get("original_title"), data.get("year"), data.get("runtime"),
                  data.get("overview"), json.dumps(data.get("genres") or []), data.get("director"),
                  json.dumps(data.get("cast") or []), data.get("poster_path"), data.get("backdrop_path"),
                  data.get("collection_name"), data.get("rating"), data.get("trailer_key"), now(), movie_id))
@@ -217,7 +267,8 @@ class Database:
             c.execute("UPDATE movies SET watched = 1 - watched, updated_at=? WHERE id=?", (now(), movie_id))
 
     def list_movies(self, q: str = "", genre: str = "", source: str = "", sort: str = "added",
-                    only_owned: bool = False, tag: int | None = None, limit: int | None = None) -> list[dict]:
+                    only_owned: bool = False, tag: int | None = None, limit: int | None = None,
+                    media: str = "") -> list[dict]:
         sql = """SELECT m.*, GROUP_CONCAT(DISTINCT e.source) AS sources,
                         MAX(CASE WHEN e.video='4K' THEN 1 ELSE 0 END) AS has_4k,
                         MAX(CASE WHEN e.kind='kauf' THEN 1 ELSE 0 END) AS owned
@@ -237,12 +288,16 @@ class Database:
         if tag:
             where.append("m.id IN (SELECT movie_id FROM movie_tags WHERE tag_id=?)")
             args.append(tag)
+        if media in ("movie", "tv"):
+            where.append("m.media=?")
+            args.append(media)
         if where:
             sql += " WHERE " + " AND ".join(where)
         sql += " GROUP BY m.id ORDER BY " + {
             "title": "m.title COLLATE NOCASE",
             "year": "m.year DESC, m.title",
             "rating": "m.rating DESC",
+            "imdb": "CAST(json_extract(m.omdb, '$.imdb') AS REAL) DESC NULLS LAST, m.rating DESC",
             "runtime": "m.runtime DESC",
             "tagged": "(SELECT MAX(added_at) FROM movie_tags WHERE movie_id=m.id AND tag_id=?) DESC",
         }.get(sort, "m.added_at DESC")
@@ -338,7 +393,7 @@ class Database:
             return {r["status"]: r["n"] for r in c.execute("SELECT status, COUNT(*) AS n FROM imports GROUP BY status")}
 
     IMPORT_FIELDS = {"status", "tmdb_id", "match_title", "match_year", "match_poster", "confidence",
-                     "movie_id", "note", "kind"}
+                     "movie_id", "note", "kind", "match_media"}
 
     def update_import(self, import_id: int, **fields) -> None:
         fields = {k: v for k, v in fields.items() if k in self.IMPORT_FIELDS}
@@ -377,21 +432,22 @@ class Database:
         with self.conn() as c:
             cur = c.execute(
                 """INSERT INTO editions (movie_id, source, kind, purchase_date, price, order_id, store_id,
-                   video, hdr, audio, cut, steelbook, deep_link, note, created_at, ean)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   video, hdr, audio, cut, steelbook, deep_link, note, created_at, ean, season)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     movie_id, data.get("source", "other"), data.get("kind", "kauf"),
                     data.get("purchase_date") or None, data.get("price"), data.get("order_id") or None,
                     data.get("store_id") or None, data.get("video") or None, data.get("hdr") or None,
                     data.get("audio") or None, data.get("cut") or None, int(bool(data.get("steelbook"))),
                     data.get("deep_link") or None, data.get("note") or None, now(), data.get("ean") or None,
+                    (str(data.get("season")).strip()[:20] or None) if data.get("season") else None,
                 ),
             )
             c.execute("UPDATE movies SET updated_at=? WHERE id=?", (now(), movie_id))
             return cur.lastrowid
 
     EDITABLE = ("source", "kind", "purchase_date", "price", "order_id", "store_id", "video", "hdr",
-                "audio", "cut", "steelbook", "deep_link", "note", "ean")
+                "audio", "cut", "steelbook", "deep_link", "note", "ean", "season")
 
     def edition_movie(self, edition_id: int) -> int | None:
         with self.conn() as c:
@@ -424,13 +480,17 @@ class Database:
     def stats(self) -> dict:
         with self.conn() as c:
             one = lambda sql, *a: c.execute(sql, a).fetchone()[0]
-            owned = "SELECT DISTINCT movie_id FROM editions WHERE kind!='leihe'"
+            owned = ("SELECT DISTINCT e.movie_id FROM editions e JOIN movies m ON m.id=e.movie_id "
+                     "WHERE e.kind!='leihe' AND m.media='movie'")
+            owned_tv = ("SELECT DISTINCT e.movie_id FROM editions e JOIN movies m ON m.id=e.movie_id "
+                        "WHERE e.kind!='leihe' AND m.media='tv'")
             latest = c.execute(
                 """SELECT m.id, m.title, e.source FROM editions e JOIN movies m ON m.id=e.movie_id
                    WHERE e.kind!='leihe' ORDER BY COALESCE(e.purchase_date, e.created_at) DESC,
                    e.id DESC LIMIT 1""").fetchone()
             return {
                 "movies": one(f"SELECT COUNT(*) FROM ({owned})"),
+                "series": one(f"SELECT COUNT(*) FROM ({owned_tv})"),
                 "apple": one("SELECT COUNT(DISTINCT movie_id) FROM editions WHERE source='apple' AND kind!='leihe'"),
                 "amazon": one("SELECT COUNT(DISTINCT movie_id) FROM editions WHERE source='amazon' AND kind!='leihe'"),
                 "physical": one("SELECT COUNT(DISTINCT movie_id) FROM editions WHERE source IN ('uhd','bluray','dvd')"),
@@ -460,7 +520,8 @@ class Database:
         """Spielt einen Export ein. Vorhandene Filme (gleiche TMDB-ID) werden übersprungen."""
         id_map, added = {}, 0
         for m in payload.get("movies", []):
-            before = self.find_by_tmdb(m.get("tmdb_id")) or (None if m.get("tmdb_id") else self.find_by_title(m))
+            before = self.find_by_tmdb(m.get("tmdb_id"), m.get("media") or "movie") or \
+                (None if m.get("tmdb_id") else self.find_by_title(m))
             id_map[m["id"]] = before or self.add_movie(m)
             added += 0 if before else 1
         for e in payload.get("editions", []):
@@ -474,12 +535,18 @@ class Database:
                               (id_map[mt["movie_id"]], tag_map[mt["tag_id"]], mt.get("added_at") or now()))
         return added
 
-    def find_by_tmdb(self, tmdb_id) -> int | None:
+    def find_by_tmdb(self, tmdb_id, media: str = "movie") -> int | None:
         if not tmdb_id:
             return None
         with self.conn() as c:
-            row = c.execute("SELECT id FROM movies WHERE tmdb_id=?", (tmdb_id,)).fetchone()
+            row = c.execute("SELECT id FROM movies WHERE tmdb_id=? AND media=?",
+                            (tmdb_id, "tv" if media == "tv" else "movie")).fetchone()
             return row["id"] if row else None
+
+    def set_omdb(self, movie_id: int, imdb_id: str | None, data: dict | None) -> None:
+        with self.conn() as c:
+            c.execute("UPDATE movies SET imdb_id=COALESCE(?, imdb_id), omdb=? WHERE id=?",
+                      (imdb_id, json.dumps(data) if data is not None else None, movie_id))
 
     def find_by_title(self, m: dict) -> int | None:
         with self.conn() as c:
@@ -498,4 +565,9 @@ def _movie(row) -> dict:
     m = dict(row)
     m["genres"] = json.loads(m.get("genres") or "[]")
     m["cast"] = json.loads(m.get("cast") or "[]")
+    try:
+        m["omdb"] = json.loads(m["omdb"]) if m.get("omdb") else None
+    except ValueError:
+        m["omdb"] = None
+    m.setdefault("media", "movie")
     return m

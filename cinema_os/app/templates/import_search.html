@@ -16,10 +16,11 @@
     <div class="result">
       {% if r.poster %}<img src="{{ r.poster }}" alt="" loading="lazy">{% else %}<div class="ph"></div>{% endif %}
       <div>
-        <h3>{{ r.title }} {% if r.year %}<span class="muted" style="font-family:var(--body);font-size:.9rem">({{ r.year }})</span>{% endif %}</h3>
+        <h3>{% if r.media == 'tv' %}<span class="badge tvb">Serie</span> {% endif %}{{ r.title }} {% if r.year %}<span class="muted" style="font-family:var(--body);font-size:.9rem">({{ r.year }})</span>{% endif %}</h3>
         {% if r.overview %}<p>{{ r.overview }}</p>{% endif %}
         <form method="post" action="{{ base }}/import/{{ imp.id }}/uebernehmen">
           <input type="hidden" name="tmdb_id" value="{{ r.tmdb_id }}">
+          <input type="hidden" name="media" value="{{ r.media or 'movie' }}">
           {% if imp.kind == 'leihe' or imp.disc %}
             <input type="hidden" name="kind" value="{{ imp.kind }}"><button class="btn sm gold">Übernehmen</button>
           {% else %}

@@ -28,6 +28,11 @@
       <option value="">Alle Genres</option>
       {% for g in genres %}<option {{ 'selected' if g == genre }}>{{ g }}</option>{% endfor %}
     </select>
+    <select name="art">
+      <option value="">Filme &amp; Serien</option>
+      <option value="movie" {{ 'selected' if art == 'movie' }}>Nur Filme</option>
+      <option value="tv" {{ 'selected' if art == 'tv' }}>Nur Serien</option>
+    </select>
     <select name="kategorie">
       <option value="">Alle Kategorien</option>
       {% for t in tags %}<option value="{{ t.id }}" {{ 'selected' if t.id == kategorie }}>{{ t.name }} ({{ t.count }})</option>{% endfor %}
@@ -37,7 +42,7 @@
       {% for k, v in SOURCES.items() %}<option value="{{ k }}" {{ 'selected' if k == source }}>{{ v }}</option>{% endfor %}
     </select>
     <select name="sort">
-      {% for k, v in {'added': 'Zuletzt hinzugefügt', 'title': 'Titel A–Z', 'year': 'Erscheinungsjahr', 'rating': 'Bewertung', 'runtime': 'Laufzeit'}.items() %}
+      {% for k, v in {'added': 'Zuletzt hinzugefügt', 'title': 'Titel A–Z', 'year': 'Erscheinungsjahr', 'rating': 'TMDB-Bewertung', 'imdb': 'IMDb-Wertung', 'runtime': 'Laufzeit'}.items() %}
       <option value="{{ k }}" {{ 'selected' if k == sort }}>{{ v }}</option>{% endfor %}
     </select>
     <label class="chk"><input type="checkbox" name="alle" value="1" {{ 'checked' if alle }}> Leihfilme zeigen</label>

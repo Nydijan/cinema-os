@@ -56,6 +56,45 @@ def cut_in_title(title: str) -> str | None:
     return f"{word} {m.group(2) or 'Cut'}".replace("Directors", "Director's")
 
 
+def norm_title(t: str) -> str:
+    import unicodedata
+    t = unicodedata.normalize("NFKD", t or "").encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", " ", t).strip()
+
+
+SEASON_RE = re.compile(r"(?:Staffel|Season|Series)\s*(\d{1,2})(?:\s*[-–&+]\s*(\d{1,2}))?|(\d{1,2})\.\s*Staffel|\bS(\d{1,2})\b",
+                       re.I)
+
+
+TV_WORDS = re.compile(r"Staffel|Season|Series\b|Serie\b|Komplettbox|Gesamtbox|komplette|complete|Mini-?serie|"
+                      r"Mehrteiler|Folge|Episode|Volume|Vol\.", re.I)
+
+
+def tv_queries(title: str) -> list[str]:
+    """Suchbegriffe für Serien: Teile mit Staffel-/Box-Wörtern abschneiden, notfalls nur der Haupttitel."""
+    t = clean_title(title)
+    parts = [p.strip() for p in re.split(r"\s+[-–]\s+|:\s+|\s*\|\s*", t) if p.strip()]
+    keep = []
+    for p in parts:
+        if TV_WORDS.search(p):
+            break
+        keep.append(p)
+    full = ": ".join(keep) if keep else re.sub(r"\b(?:Staffel|Season)\b.*$", "", t, flags=re.I).strip(" -–:,")
+    out = [q for q in dict.fromkeys([full, keep[0] if keep else "", t]) if q]
+    return out
+
+
+def season_in_title(title: str) -> str | None:
+    """'Staffel 2' → '2', 'Staffel 1-3' → '1–3', 'Die komplette Serie' → 'komplett'."""
+    m = SEASON_RE.search(title or "")
+    if m:
+        a = m.group(1) or m.group(3) or m.group(4)
+        return f"{int(a)}–{int(m.group(2))}" if m.group(2) else str(int(a))
+    if re.search(r"komplette Serie|Complete Series|Gesamtbox|Komplettbox|alle Staffeln", title or "", re.I):
+        return "komplett"
+    return None
+
+
 def year_in_title(title: str) -> int | None:
     m = re.search(r"\((\d{4})\)", title)
     return int(m.group(1)) if m else None
@@ -105,7 +144,18 @@ class TMDB:
             raise TMDBError(f"TMDB-Fehler {r.status_code}")
         return r.json()
 
-    async def search(self, query: str, year: int | None = None) -> list[dict]:
+    async def search(self, query: str, year: int | None = None, tv: bool = False) -> list[dict]:
+        """Filme suchen; mit tv=True zusätzlich Serien (Ergebnisse tragen 'media')."""
+        if tv:
+            movies = await self.search(query, year)
+            try:
+                shows = await self.search_tv(query)
+            except TMDBError:
+                shows = []
+            q = norm_title(clean_title(query))
+            exact = [r for r in shows if norm_title(r["title"]) == q or norm_title(r.get("original_title") or "") == q]
+            rest = [r for r in shows if r not in exact]
+            return (exact + movies + rest)[:14]
         params = {"query": clean_title(query), "region": self.region, "include_adult": "false"}
         if year := year or year_in_title(query):
             params["year"] = year
@@ -122,9 +172,22 @@ class TMDB:
                 "overview": r.get("overview"),
                 "poster": poster_url(r.get("poster_path"), "w185"),
                 "rating": r.get("vote_average"),
+                "media": "movie",
             }
             for r in data.get("results", [])[:12]
         ]
+
+    async def search_tv(self, query: str) -> list[dict]:
+        data = {}
+        for q in tv_queries(query):
+            data = await self._get("/search/tv", query=q, include_adult="false")
+            if data.get("results"):
+                break
+        return [{"tmdb_id": r["id"], "title": r.get("name") or r.get("original_name"),
+                 "original_title": r.get("original_name"),
+                 "year": int(r["first_air_date"][:4]) if r.get("first_air_date") else None,
+                 "overview": r.get("overview"), "poster": poster_url(r.get("poster_path"), "w185"),
+                 "rating": r.get("vote_average"), "media": "tv"} for r in data.get("results", [])[:8]]
 
     async def search_collections(self, query: str) -> list[dict]:
         data = await self._get("/search/collection", query=query, include_adult="false")
@@ -140,7 +203,9 @@ class TMDB:
         parts.sort(key=lambda p: (p["year"] or 9999))
         return {"id": d.get("id"), "name": d.get("name"), "parts": parts}
 
-    async def details(self, tmdb_id: int) -> dict:
+    async def details(self, tmdb_id: int, media: str = "movie") -> dict:
+        if media == "tv":
+            return await self.details_tv(tmdb_id)
         d = await self._get(f"/movie/{tmdb_id}", append_to_response="credits,videos",
                             include_video_language="de,en")
         crew = d.get("credits", {}).get("crew", [])
@@ -163,4 +228,36 @@ class TMDB:
             "collection_name": (d.get("belongs_to_collection") or {}).get("name"),
             "rating": d.get("vote_average"),
             "trailer_key": trailers[0]["key"] if trailers else None,
+            "imdb_id": d.get("imdb_id") or None,
+            "media": "movie",
         }
+
+    async def details_tv(self, tmdb_id: int) -> dict:
+        d = await self._get(f"/tv/{tmdb_id}", append_to_response="credits,videos,external_ids",
+                            include_video_language="de,en")
+        trailers = [v for v in d.get("videos", {}).get("results", [])
+                    if v.get("site") == "YouTube" and v.get("type") in ("Trailer", "Teaser")]
+        trailers.sort(key=lambda v: (v.get("type") != "Trailer", v.get("iso_639_1") != self.language[:2],
+                                     not v.get("official")))
+        runtimes = d.get("episode_run_time") or []
+        return {
+            "tmdb_id": d["id"], "media": "tv",
+            "title": d.get("name") or d.get("original_name"),
+            "original_title": d.get("original_name"),
+            "year": int(d["first_air_date"][:4]) if d.get("first_air_date") else None,
+            "runtime": (sum(runtimes) // len(runtimes)) if runtimes else None,
+            "overview": d.get("overview"),
+            "genres": [g["name"] for g in d.get("genres", [])],
+            "director": ", ".join(p["name"] for p in d.get("created_by", [])) or None,
+            "cast": [p["name"] for p in d.get("credits", {}).get("cast", [])[:8]],
+            "poster_path": d.get("poster_path"), "backdrop_path": d.get("backdrop_path"),
+            "collection_name": None, "rating": d.get("vote_average"),
+            "trailer_key": trailers[0]["key"] if trailers else None,
+            "imdb_id": (d.get("external_ids") or {}).get("imdb_id") or None,
+            "seasons": d.get("number_of_seasons"),
+            "episodes": d.get("number_of_episodes"),
+        }
+
+    async def imdb_id(self, tmdb_id: int, media: str = "movie") -> str | None:
+        d = await self._get(f"/{'tv' if media == 'tv' else 'movie'}/{tmdb_id}/external_ids")
+        return d.get("imdb_id") or None

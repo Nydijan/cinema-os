@@ -13,14 +13,15 @@ import httpx
 
 log = logging.getLogger("cinema_os.links")
 ASIN = re.compile(r"(?:/detail/|/dp/|asin=)(B0[0-9A-Z]{8})")
-UMC_URL = re.compile(r"https://tv\.apple\.com/[a-z]{2}/movie/[^\s\"?#]*?/?umc\.cmc\.[a-z0-9]+")
+UMC_URL = re.compile(r"https://tv\.apple\.com/[a-z]{2}/(?:movie|show|season)/[^\s\"?#]*?/?umc\.cmc\.[a-z0-9]+")
 
 UTS = "https://uts-api.itunes.apple.com/uts/v3/search/incremental"
 UTS_PARAMS = {"caller": "web", "locale": "de-DE", "pfm": "web", "sf": "143443", "v": "82",
               "utscf": "OjAAAAAAAAA~", "utsk": "6e3013c6d6fae3c2::::::235656c069bb0efb"}
 JUSTWATCH = "https://apis.justwatch.com/graphql"
-JW_QUERY = """query GetSearchTitles($country: Country!, $language: Language!, $q: String!, $first: Int!) {
-  popularTitles(country: $country, first: $first, filter: {searchQuery: $q, objectTypes: [MOVIE]}) {
+JW_QUERY = """query GetSearchTitles($country: Country!, $language: Language!, $q: String!, $first: Int!,
+                               $types: [ObjectType!]) {
+  popularTitles(country: $country, first: $first, filter: {searchQuery: $q, objectTypes: $types}) {
     edges { node { objectType
       content(country: $country, language: $language) { title originalReleaseYear externalIds { tmdbId } }
       offers(country: $country, platform: WEB) { monetizationType standardWebURL package { technicalName clearName } }
@@ -41,10 +42,12 @@ def _same(a: str, b: str) -> bool:
     return bool(a) and (a == b or a.startswith(b + " ") or b.startswith(a + " "))
 
 
-async def justwatch(client: httpx.AsyncClient, title: str, year: int | None, tmdb_id: int | None) -> dict:
+async def justwatch(client: httpx.AsyncClient, title: str, year: int | None, tmdb_id: int | None,
+                    media: str = "movie") -> dict:
     """{'apple': tv.apple.com-Link, 'amazon': ASIN} – Treffer bevorzugt über die TMDB-ID."""
     r = await client.post(JUSTWATCH, json={"query": JW_QUERY, "variables": {
-        "country": "DE", "language": "de", "q": title, "first": 8}}, headers=HEADERS)
+        "country": "DE", "language": "de", "q": title, "first": 8,
+        "types": ["SHOW"] if media == "tv" else ["MOVIE"]}}, headers=HEADERS)
     r.raise_for_status()
     edges = (((r.json().get("data") or {}).get("popularTitles") or {}).get("edges")) or []
     best = None
@@ -119,16 +122,20 @@ async def itunes(client: httpx.AsyncClient, title: str, year: int | None) -> str
     return None
 
 
-async def apple_from_store_id(client: httpx.AsyncClient, store_id: str) -> str | None:
+async def apple_from_store_id(client: httpx.AsyncClient, store_id: str, media: str = "movie") -> str | None:
     if not store_id or not store_id.isdigit():
         return None
-    r = await client.get(f"https://itunes.apple.com/de/movie/id{store_id}", follow_redirects=False)
-    loc = r.headers.get("location", "")
-    return loc if "tv.apple.com" in loc and "umc." in loc else None
+    kinds = ("tv-season", "movie") if media == "tv" else ("movie",)
+    for kind in kinds:
+        r = await client.get(f"https://itunes.apple.com/de/{kind}/id{store_id}", follow_redirects=False)
+        loc = r.headers.get("location", "")
+        if "tv.apple.com" in loc and "umc." in loc:
+            return loc
+    return None
 
 
 async def find(source: str, titles: list[str], year: int | None, tmdb_id: int | None,
-               client: httpx.AsyncClient, report: list | None = None) -> str | None:
+               client: httpx.AsyncClient, report: list | None = None, media: str = "movie") -> str | None:
     """Sucht einen Link für 'apple' (tv.apple.com) oder 'amazon' (ASIN). report sammelt Ergebnisse je Quelle."""
     titles = [t for t in dict.fromkeys(titles) if t]
 
@@ -140,14 +147,14 @@ async def find(source: str, titles: list[str], year: int | None, tmdb_id: int | 
     # 1. JustWatch (Treffer über die TMDB-ID, liefert Apple und Amazon)
     for t in titles[:2]:
         try:
-            jw = await justwatch(client, t, year, tmdb_id)
+            jw = await justwatch(client, t, year, tmdb_id, media)
             note(f"JustWatch „{t}“", jw.get(source))
             if jw.get(source):
                 return jw[source]
         except (httpx.HTTPError, ValueError) as e:
             note(f"JustWatch „{t}“", None, f"{type(e).__name__}: {e}"[:160])
             break
-    if source != "apple":
+    if source != "apple" or media == "tv":
         return None
     # 2. Apple-Katalog
     for t in titles[:2]:

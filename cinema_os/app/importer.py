@@ -12,7 +12,7 @@ from datetime import date, datetime, timezone
 import httpx
 
 from .receipts import parse_message
-from .tmdb import TMDBError, clean_title, cut_in_title, is_box, poster_url, year_in_title
+from .tmdb import TMDBError, clean_title, cut_in_title, is_box, poster_url, season_in_title, tv_queries, year_in_title
 
 log = logging.getLogger("cinema_os.import")
 
@@ -86,8 +86,7 @@ class Importer:
         if not imp or not tmdb:
             return False
         if imp["media"] == "tv":
-            self.db.update_import(import_id, note="Serie – wird mit der Serien-Unterstützung übernommen")
-            return False
+            return await self._match_tv(imp)
         if is_box(imp["raw_title"]):
             self.db.update_import(import_id, note="Box mit mehreren Filmen – übernehmen und dann aufteilen")
             return False
@@ -108,28 +107,58 @@ class Importer:
             conf = min(conf, 0.7)
         self.db.update_import(import_id, tmdb_id=best["tmdb_id"], match_title=best["title"],
                               match_year=best.get("year"), match_poster=best.get("poster"), confidence=conf,
-                              note=None)
+                              match_media="movie", note=None)
         if conf >= AUTO_ACCEPT and imp["kind"] in ("kauf", "leihe"):
             await self.accept(import_id, notify=True)
             return True
         return False
 
+    async def _match_tv(self, imp: dict) -> bool:
+        """Serienkauf (Staffel, Folge, Box): Serie auf TMDB suchen, Staffel aus dem Titel lesen."""
+        tmdb = self.get_tmdb()
+        try:
+            results = await tmdb.search_tv(imp["raw_title"])
+        except TMDBError as e:
+            self.db.update_import(imp["id"], note=str(e))
+            return False
+        if not results:
+            self.db.update_import(imp["id"], note="Keine Serie auf TMDB gefunden")
+            return False
+        query = tv_queries(imp["raw_title"])[0]
+        scored = sorted(((score(query, None, r), r) for r in results[:5]), key=lambda x: -x[0])
+        conf, best = scored[0]
+        if len(scored) > 1 and scored[1][0] >= conf:
+            conf = min(conf, 0.7)
+        season = season_in_title(imp["raw_title"])
+        self.db.update_import(imp["id"], tmdb_id=best["tmdb_id"], match_title=best["title"], match_year=best.get("year"),
+                              match_poster=best.get("poster"), confidence=conf, match_media="tv",
+                              note=f"Staffel {season}" if season and season != "komplett" else
+                              ("Komplette Serie" if season else None))
+        if conf >= AUTO_ACCEPT and imp["kind"] in ("kauf", "leihe"):
+            await self.accept(imp["id"], notify=True)
+            return True
+        return False
+
     async def accept(self, import_id: int, kind: str | None = None, tmdb_id: int | None = None,
-                     notify: bool = False, manual: bool = False) -> int | None:
+                     notify: bool = False, manual: bool = False, media: str | None = None) -> int | None:
         imp = self.db.get_import(import_id)
         if not imp or imp["status"] == "imported":
             return imp and imp["movie_id"]
         tmdb = self.get_tmdb()
+        if tmdb_id and not media:
+            media = "movie"                     # ausdrücklich gewählter Treffer ohne Angabe = Film
+        media = media or imp.get("match_media") or ("tv" if imp["media"] == "tv" else "movie")
         tmdb_id = None if manual else (tmdb_id or imp["tmdb_id"])
         data = None
         if tmdb and tmdb_id:
             try:
-                data = await tmdb.details(tmdb_id)
+                data = await tmdb.details(tmdb_id, media)
             except TMDBError:
                 data = None
         if not data:
             data = {"tmdb_id": tmdb_id, "title": (None if manual else imp["match_title"]) or clean_title(imp["raw_title"]),
-                    "year": (None if manual else imp["match_year"]) or year_in_title(imp["raw_title"])}
+                    "year": (None if manual else imp["match_year"]) or year_in_title(imp["raw_title"]),
+                    "media": media if tmdb_id else ("tv" if imp["media"] == "tv" else "movie")}
         movie_id = self.db.add_movie(data)
         kind = kind if kind in ("kauf", "leihe", "offen") else imp["kind"]
         disc = json.loads(imp["disc"]) if imp.get("disc") else None
@@ -144,6 +173,7 @@ class Importer:
             "source": disc["source"] if disc else imp["provider"], "kind": kind,
             "video": disc["video"] if disc else None, "steelbook": disc["steelbook"] if disc else False, "price": imp["price"], "purchase_date": imp["purchase_date"],
             "order_id": imp["order_id"], "store_id": imp["store_id"], "cut": cut_in_title(imp["raw_title"]),
+            "season": season_in_title(imp["raw_title"]) if data.get("media") == "tv" else None,
             "note": imp["raw_title"] if normalize(imp["raw_title"]) != normalize(data["title"]) else None,
         })
         self.db.update_import(import_id, status="imported", movie_id=movie_id, kind=kind, tmdb_id=tmdb_id)
@@ -151,7 +181,8 @@ class Importer:
         if notify and kind == "kauf":
             src = {"uhd": "UHD Blu-ray", "bluray": "Blu-ray", "dvd": "DVD"}.get(disc["source"]) if disc else \
                 {"apple": "Apple TV", "amazon": "Prime Video"}.get(imp["provider"], imp["provider"])
-            self.notify("Neuer Film in Cinema OS", f"{data['title']} · {src}")
+            label = "Neue Serie" if data.get("media") == "tv" else "Neuer Film"
+            self.notify(f"{label} in Cinema OS", f"{data['title']} · {src}")
         return movie_id
 
     async def add_list(self, titles: list[str], source: str = "bluray") -> dict:

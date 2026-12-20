@@ -128,8 +128,8 @@ def test_scan_flow(client, calls, monkeypatch):
     monkeypatch.setattr(scan, "lookup", fake_lookup)
     assert "Kein gültiger Barcode" in client.get("/scannen/ergebnis", params={"ean": "4010232056109"}).text
     r = client.get("/scannen/ergebnis", params={"ean": "4010232056108"})
-    assert "Everest [Blu-ray]" in r.text and 'value="253412"' in r.text and 'value="bluray" checked' in r.text
-    r = client.post("/scannen/speichern", data={"ean": "4010232056108", "tmdb_id": 253412, "source": "bluray",
+    assert "Everest [Blu-ray]" in r.text and 'value="movie:253412"' in r.text and 'value="bluray" checked' in r.text
+    r = client.post("/scannen/speichern", data={"ean": "4010232056108", "tmdb_id": "movie:253412", "source": "bluray",
                                                "raw": "Everest [Blu-ray]"})
     assert "als Blu-ray hinzugefügt" in r.text
     ed = client.main.db.get_movie(client.main.db.list_movies()[0]["id"])["editions"][0]

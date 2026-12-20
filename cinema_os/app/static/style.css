@@ -327,3 +327,13 @@ textarea { width: 100%; box-sizing: border-box; padding: 12px; border-radius: 10
 .okc { color: #7fdca6; font-weight: 700; } .errc { color: #e7a3a0; font-weight: 700; }
 
 input[type=file] { max-width: 100%; min-width: 0; box-sizing: border-box; }
+
+/* Serien & Wertungen */
+.badge.tvb { background: rgba(138,124,240,.18); color: #b9b0ff; border-color: rgba(138,124,240,.4); }
+.badge.season { background: rgba(255,255,255,.06); margin-left: 6px; }
+.poster .corner { display: flex; gap: 4px; }
+.ratings { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.rate { padding: 4px 10px; border-radius: 8px; background: var(--bg-2); border: 1px solid var(--line); font-size: .85rem; color: var(--text); }
+.rate b { font-weight: 700; margin-right: 4px; }
+.rate.imdb b { color: #f5c518; } .rate.rt b { color: #fa6b5c; } .rate.mc b { color: #66cc33; }
+.info .eyebrow { margin-bottom: 6px; }

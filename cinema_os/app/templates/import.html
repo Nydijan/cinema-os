@@ -51,7 +51,7 @@
   <div class="queue">
     {% for i in items %}
     <div class="qrow" id="imp{{ i.id }}">
-      <input type="checkbox" name="id" value="{{ i.id }}" form="sammel" {{ 'disabled' if not i.tmdb_id and i.media == 'tv' }}>
+      <input type="checkbox" name="id" value="{{ i.id }}" form="sammel">
       {% if i.match_poster %}<img src="{{ i.match_poster }}" alt="" loading="lazy">{% elif i.artwork %}<img src="{{ i.artwork }}" alt="" loading="lazy">{% else %}<div class="ph"></div>{% endif %}
       <div class="qinfo">
         <div class="raw">{{ i.raw_title }}</div>
@@ -63,15 +63,15 @@
           · {{ {"kauf": "Kauf", "leihe": "Leihe", "offen": "Kauf oder Leihe?"}[i.kind] }}
         </div>
         {% if i.tmdb_id %}
-          <div class="match">→ <b>{{ i.match_title }}</b>{% if i.match_year %} ({{ i.match_year }}){% endif %}
+          <div class="match">→ {% if i.match_media == 'tv' %}<span class="badge tvb">Serie</span> {% endif %}<b>{{ i.match_title }}</b>{% if i.match_year %} ({{ i.match_year }}){% endif %}
             <span class="conf {{ 'hi' if i.confidence >= 0.9 else 'mid' if i.confidence >= 0.6 else 'lo' }}">{{ (i.confidence * 100)|round|int }} %</span></div>
-        {% elif i.note %}<div class="match muted">{{ i.note }}</div>{% endif %}
+        {% endif %}{% if i.note %}<div class="match muted small">{{ i.note }}</div>{% endif %}
       </div>
       <div class="qact">
-        {% if i.media != 'tv' and is_box(i.raw_title) %}
+        {% if i.media != 'tv' and is_box(i.raw_title) and not i.tmdb_id %}
           <form method="post" action="{{ base }}/import/{{ i.id }}/box" style="display:contents">
             <button class="btn sm gold" name="kind" value="kauf">Box übernehmen &amp; aufteilen</button></form>
-        {% elif i.media != 'tv' %}
+        {% else %}
           {% if i.tmdb_id %}
             {% if i.kind == 'leihe' %}
               <button class="btn sm" hx-post="{{ base }}/import/{{ i.id }}/uebernehmen" hx-vals='{"kind":"leihe"}' hx-target="#imp{{ i.id }}" hx-swap="outerHTML">Übernehmen</button>

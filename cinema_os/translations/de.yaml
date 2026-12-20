@@ -43,3 +43,8 @@ configuration:
     description: >-
       Nur nötig, wenn die freie Barcode-Datenbank eine Disc nicht kennt.
       Schlüssel von ean-search.org (Testzugang ca. 1 €).
+  omdb_key:
+    name: OMDb API-Schlüssel (optional)
+    description: >-
+      Für IMDb-, Rotten-Tomatoes- und Metacritic-Wertungen. Kostenlos unter omdbapi.com/apikey.aspx
+      (Free, 1.000 Abfragen am Tag).

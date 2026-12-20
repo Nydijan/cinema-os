@@ -1,5 +1,6 @@
 {% if movies %}
-<p class="muted small">{{ movies|length }} {{ 'Film' if movies|length == 1 else 'Filme' }}</p>
+{% set nt = movies|selectattr('media', 'equalto', 'tv')|list|length %}{% set nm = movies|length - nt %}
+<p class="muted small">{% if nm %}{{ nm }} {{ 'Film' if nm == 1 else 'Filme' }}{% endif %}{% if nm and nt %} · {% endif %}{% if nt %}{{ nt }} {{ 'Serie' if nt == 1 else 'Serien' }}{% endif %}{% if not nm and not nt %}0 Filme{% endif %}</p>
 <div class="grid">{% for m in movies %}{% include "partials/poster.html" %}{% endfor %}</div>
 {% else %}
 <div class="empty"><h2>Nichts gefunden</h2><p>Andere Suche probieren oder einen Film hinzufügen.</p>

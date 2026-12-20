@@ -1,0 +1,7 @@
+{% if m.omdb %}
+<div class="ratings">
+  {% if m.omdb.imdb %}<a class="rate imdb" href="https://www.imdb.com/title/{{ m.imdb_id }}/" target="_blank" rel="noopener"><b>IMDb</b> {{ m.omdb.imdb }}</a>{% endif %}
+  {% if m.omdb.rt %}<span class="rate rt"><b>Rotten Tomatoes</b> {{ m.omdb.rt }}</span>{% endif %}
+  {% if m.omdb.mc %}<span class="rate mc"><b>Metacritic</b> {{ m.omdb.mc }}</span>{% endif %}
+</div>
+{% endif %}

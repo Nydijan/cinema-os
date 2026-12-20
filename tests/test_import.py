@@ -14,6 +14,7 @@ MOVIES = {  # TMDB-Attrappe: Titel → (id, Jahr)
     "Der Mandant": (50014, 2011), "Suzume": (916224, 2022), "The Odyssey": (1061474, 2026),
 }
 BY_ID = {v[0]: (k, v[1]) for k, v in MOVIES.items()}
+SHOWS = {"The Boys": (76479, 2019), "Everest Rescue": (253412, 2017)}   # gleiche ID wie der Film Everest!
 
 
 DRAGONS = [(10191, "Drachenzähmen leicht gemacht", 2010), (82702, "Drachenzähmen leicht gemacht 2", 2014),
@@ -39,6 +40,19 @@ def fake_tmdb(request: httpx.Request) -> httpx.Response:
             hits.append({"id": 9999, "title": "Everest", "original_title": "Everest", "release_date": "1998-01-01",
                          "overview": "", "poster_path": None})
         return httpx.Response(200, json={"results": hits})
+    if p.endswith("/search/tv"):
+        q = request.url.params["query"].lower()
+        hits = [{"id": i, "name": t, "original_name": t, "first_air_date": f"{y}-01-01", "overview": "", "poster_path": None}
+                for t, (i, y) in SHOWS.items() if q in t.lower()]
+        return httpx.Response(200, json={"results": hits})
+    if "/tv/" in p:
+        tid = int(p.split("/tv/")[1].split("/")[0])
+        name = next((t for t, (i, y) in SHOWS.items() if i == tid), None)
+        if name:
+            return httpx.Response(200, json={"id": tid, "name": name, "original_name": name, "first_air_date": "2019-07-26",
+                                             "number_of_seasons": 4, "number_of_episodes": 32, "genres": [],
+                                             "created_by": [{"name": "Eric Kripke"}], "credits": {}, "videos": {},
+                                             "external_ids": {"imdb_id": "tt1190634"}, "episode_run_time": [60]})
     mid = int(p.rsplit("/", 1)[-1]) if p.rsplit("/", 1)[-1].isdigit() else 0
     if mid in BY_ID:
         t, y = BY_ID[mid]
@@ -188,9 +202,9 @@ def test_relink_manual_movie_and_merge(client):
     lone = db.add_movie({"title": "Rock Of Ages ( Cut)"})
     db.add_edition(lone, {"source": "amazon", "kind": "kauf", "price": 3.98, "note": "Rock Of Ages (Extended Cut)"})
     r = client.get(f"/film/{lone}")
-    assert "Film auf TMDB suchen" in r.text
+    assert "Auf TMDB suchen" in r.text
     r = client.get(f"/film/{lone}/zuordnen", params={"q": "Everest"})
-    assert "Diesen Film zuordnen" in r.text
+    assert ">Zuordnen<" in r.text
     r = client.post(f"/film/{lone}/zuordnen", data={"tmdb_id": 253412}, follow_redirects=False)
     assert r.headers["location"].endswith(f"/film/{lone}")
     assert db.get_movie(lone)["title"] == "Everest" and db.get_movie(lone)["tmdb_id"] == 253412

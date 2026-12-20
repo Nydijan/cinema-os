@@ -28,9 +28,9 @@
     {% if results %}
     <div class="scan-picks">
       {% for r in results %}
-      <button class="pick-row" name="tmdb_id" value="{{ r.tmdb_id }}">
+      <button class="pick-row" name="tmdb_id" value="{{ r.media or 'movie' }}:{{ r.tmdb_id }}">
         {% if r.poster %}<img src="{{ r.poster }}" alt="" loading="lazy">{% else %}<span class="ph"></span>{% endif %}
-        <span><b>{{ r.title }}</b> <span class="muted">{{ r.year or '' }}</span></span>
+        <span>{% if r.media == 'tv' %}<span class="badge tvb">Serie</span> {% endif %}<b>{{ r.title }}</b> <span class="muted">{{ r.year or '' }}</span></span>
         <span class="add">Hinzufügen</span>
       </button>
       {% endfor %}

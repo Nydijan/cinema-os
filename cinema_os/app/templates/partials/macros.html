@@ -1,13 +1,13 @@
 {% macro meta(m, all_genres=False) -%}
 {%- set parts = [] -%}
 {%- if m.year %}{% set _ = parts.append(m.year|string) %}{% endif -%}
-{%- if m.runtime %}{% set _ = parts.append(m.runtime|runtime) %}{% endif -%}
+{%- if m.runtime %}{% set _ = parts.append(m.runtime|runtime ~ (' pro Folge' if m.media == 'tv' else '')) %}{% endif -%}
 {%- if m.genres %}{% set _ = parts.append((m.genres if all_genres else m.genres[:2])|join(' · ')) %}{% endif -%}
 {%- if m.rating %}{% set _ = parts.append('★ %.1f'|format(m.rating)) %}{% endif -%}
 <div class="meta">{% for p in parts %}{% if not loop.first %}<span class="dot"></span>{% endif %}<span>{{ p }}</span>{% endfor %}</div>
 {%- endmacro %}
 
-{% macro edition_form(action, e={}, button='Speichern') -%}
+{% macro edition_form(action, e={}, button='Speichern', tv=False) -%}
 {%- set opts = {'video': ['4K', 'HD', 'SD'], 'hdr': ['Dolby Vision', 'HDR10+', 'HDR10'],
                 'audio': ['Dolby Atmos', 'DTS:X', 'DTS-HD MA', 'Dolby Digital Plus', 'Dolby Digital 5.1', 'Stereo']} -%}
 <form method="post" action="{{ action }}" class="form-grid">
@@ -17,6 +17,7 @@
   <label>HDR<select name="hdr"><option value="">–</option>{% for o in opts.hdr %}<option {{ 'selected' if e.hdr == o }}>{{ o }}</option>{% endfor %}</select></label>
   <label>Ton<select name="audio"><option value="">–</option>{% for o in opts.audio %}<option {{ 'selected' if e.audio == o }}>{{ o }}</option>{% endfor %}</select></label>
   <label>Fassung<input name="cut" value="{{ e.cut or '' }}" placeholder="z. B. Director's Cut"></label>
+  {% if tv %}<label>Staffel<input name="season" value="{{ e.season or '' }}" placeholder="z. B. 1, 1–3 oder komplett"></label>{% endif %}
   <label>Preis<input name="price" inputmode="decimal" placeholder="0,00" value="{{ ('%.2f'|format(e.price)).replace('.', ',') if e.price is not none and e.price is defined else '' }}"></label>
   <label>Kaufdatum<input type="date" name="purchase_date" value="{{ e.purchase_date or '' }}"></label>
   <label class="chk" style="align-self:end"><input type="checkbox" name="steelbook" value="1" {{ 'checked' if e.steelbook }}> Steelbook</label>

@@ -123,16 +123,16 @@ async def resolve(db, movie: dict, edition: dict) -> str | None:
             found = prime_link(edition) or None
             if not found:
                 asin = await linkfinder.find("amazon", [movie["title"], movie.get("original_title")],
-                                             movie.get("year"), movie.get("tmdb_id"), client)
+                                             movie.get("year"), movie.get("tmdb_id"), client, media=movie.get("media", "movie"))
                 found = f"https://app.primevideo.com/detail?asin={asin}" if asin else None
         elif edition["source"] == "apple":
             try:
-                found = await linkfinder.apple_from_store_id(client, store_id)
+                found = await linkfinder.apple_from_store_id(client, store_id, movie.get("media", "movie"))
             except httpx.HTTPError as e:
                 log.info("Store-ID %s: %s", store_id, e)
             if not found:
                 found = await linkfinder.find("apple", [movie["title"], movie.get("original_title")],
-                                              movie.get("year"), movie.get("tmdb_id"), client)
+                                              movie.get("year"), movie.get("tmdb_id"), client, media=movie.get("media", "movie"))
     if found:
         db.update_edition(edition["id"], {"deep_link": found})
     return found
