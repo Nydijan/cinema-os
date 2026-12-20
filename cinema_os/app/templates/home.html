@@ -16,7 +16,7 @@
     <div class="stat"><b>{{ stats.unwatched }}</b><span>ungesehen</span></div>
     <div class="stat"><b>{{ stats.apple }}</b><span>Apple TV</span></div>
     <div class="stat"><b>{{ stats.amazon }}</b><span>Prime Video</span></div>
-    {% if stats.pending %}<a class="stat" href="{{ base }}/sammlung"><b style="color:var(--gold-2)">{{ stats.pending }}</b><span>zu prüfen</span></a>{% endif %}
+    {% if stats.pending %}<a class="stat" href="{{ base }}/import"><b style="color:var(--gold-2)">{{ stats.pending }}</b><span>zu prüfen</span></a>{% endif %}
   </div>
 
   {% for g in galleries %}

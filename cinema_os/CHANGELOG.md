@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.3
+
+- Kachel „zu prüfen“ auf Home führt zur Prüfliste.
+
 ## 0.3.2
 
 - Home: Ein Klick auf ein Poster zeigt den Film zuerst oben im Kopfbereich (mit Trailer-Knopf). Ein zweiter Klick oder „Zum Film“ öffnet die Detailseite.
