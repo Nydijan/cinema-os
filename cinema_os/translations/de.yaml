@@ -29,10 +29,12 @@ configuration:
         name: Ordner
         description: Leer lassen oder INBOX für den Posteingang
     description: >-
-      Postfächer mit Kaufbelegen von Apple und Amazon. Pro Eintrag Name, IMAP-Server
-      (z. B. imap.web.de), Port 993, Benutzer, Passwort und Ordner (Standard INBOX).
+      Veraltet: Postfächer bitte in der App unter Setup → Postfächer verwalten. Hier
+      eingetragene Zugangsdaten sind für Admins im Klartext lesbar. Sie werden beim
+      Start einmalig übernommen und sollten danach hier gelöscht werden.
   mail_interval:
     name: Abruf-Intervall (Minuten)
+    description: 0 = Mails nur auf Knopfdruck abrufen (Standard). Sonst Abstand in Minuten, mindestens 10.
   mail_since:
     name: Belege ab Datum
     description: Älteste Mails, die beim Abruf berücksichtigt werden (JJJJ-MM-TT).

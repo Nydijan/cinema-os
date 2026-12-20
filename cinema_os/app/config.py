@@ -34,6 +34,6 @@ def load_settings() -> Settings:
         language=opts.get("language") or "de-DE",
         region=opts.get("region") or "DE",
         mailboxes=[b for b in (opts.get("mailboxes") or []) if isinstance(b, dict) and b.get("host")],
-        mail_interval=int(opts.get("mail_interval") or 30),
+        mail_interval=int(opts.get("mail_interval") or 0),   # 0 = nur auf Knopfdruck
         mail_since=opts.get("mail_since") or None,
     )

@@ -16,9 +16,38 @@
       <dt>Sensoren (MQTT)</dt><dd>{{ 'aktiv' if mqtt_on else 'nicht verbunden' }}</dd>
       <dt>Filme</dt><dd>{{ stats.movies }}</dd>
       <dt>Bekannte Kaufpreise</dt><dd>{{ stats.value|euro }}</dd>
-      <dt>Mail-Import</dt><dd>{% if mailboxes %}{{ mailboxes|length }} Postfach{{ 'er' if mailboxes|length > 1 }} · letzter Abruf {{ last_sync|zeit }}{% else %}kein Postfach eingerichtet{% endif %} · <a href="{{ base }}/import">Prüfliste</a></dd>
+      <dt>Mail-Import</dt><dd>{% if mailboxes %}{{ mailboxes|length }} Postfach{{ 'er' if mailboxes|length > 1 }} · letzter Abruf {{ last_sync|zeit }} · {{ 'alle %d Minuten'|format(mail_interval) if mail_interval else 'nur auf Knopfdruck' }}{% else %}kein Postfach eingerichtet{% endif %} · <a href="{{ base }}/import">Prüfliste</a></dd>
     </dl>
-    <p class="muted small">TMDB-Token, Sprache, Region und Postfächer stellst du in Home Assistant ein: Einstellungen → Apps → Cinema OS → Konfiguration.</p>
+    <p class="muted small">TMDB-Token, Sprache und Region stellst du in Home Assistant ein: Einstellungen → Apps → Cinema OS → Konfiguration. Postfächer verwaltest du hier.</p>
+  </div>
+
+  <div class="panel" id="postfaecher">
+    <h2>Postfächer</h2>
+    {% if legacy_mailboxes %}
+      <div class="notice err">Deine Postfach-Zugangsdaten stehen noch in der App-Konfiguration von Home Assistant und sind dort im Klartext lesbar. Sie wurden hierher übernommen. Bitte unter Einstellungen → Apps → Cinema OS → Konfiguration bei „Postfächer“ alle Einträge löschen und speichern.</div>
+    {% endif %}
+    {% if postfach == 'gespeichert' %}<div class="notice">Postfach gespeichert.</div>
+    {% elif postfach == 'entfernt' %}<div class="notice">Postfach entfernt.</div>
+    {% elif postfach %}<div class="notice err">{{ postfach }}</div>{% endif %}
+    <p class="muted small">Die Zugangsdaten liegen nur im privaten Datenordner der App und werden nach dem Speichern nicht mehr angezeigt. Am besten ein App-Passwort des Mailanbieters verwenden. Cinema OS liest nur, es verändert keine Mails.</p>
+    {% for b in mailboxes %}
+    <form method="post" action="{{ base }}/postfaecher/loeschen" class="mailbox-row">
+      <strong>{{ b.name }}</strong>
+      <span class="muted small">{{ b.username }} · {{ b.host }}:{{ b.port }} · {{ b.folder }}</span>
+      <input type="hidden" name="name" value="{{ b.name }}">
+      <button class="btn sm danger" data-confirm="Postfach „{{ b.name }}“ entfernen?" onclick="return confirm(this.dataset.confirm)">Entfernen</button>
+    </form>
+    {% endfor %}
+    <form method="post" action="{{ base }}/postfaecher" class="mailbox-form" autocomplete="off">
+      <input name="name" placeholder="Anzeigename, z. B. web.de" maxlength="60">
+      <input name="host" placeholder="IMAP-Server, z. B. imap.web.de" maxlength="253" required>
+      <input name="port" value="993" inputmode="numeric" maxlength="5" style="max-width:6em">
+      <input name="username" placeholder="Benutzer (Mailadresse)" maxlength="200" required>
+      <input name="password" type="password" placeholder="Passwort (leer = unverändert)" maxlength="500" autocomplete="new-password">
+      <input name="folder" value="INBOX" maxlength="100" style="max-width:8em">
+      <button class="btn sm gold">Speichern</button>
+    </form>
+    <p class="muted small">Gleicher Anzeigename ändert ein bestehendes Postfach.</p>
   </div>
 
   <div class="panel" id="kategorien">

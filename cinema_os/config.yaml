@@ -1,5 +1,5 @@
 name: Cinema OS
-version: "0.4.3"
+version: "0.4.4"
 slug: cinema_os
 description: Filmsammlung und Heimkino für Home Assistant
 url: https://github.com/Nydijan/cinema-os
@@ -22,7 +22,7 @@ options:
   language: de-DE
   region: DE
   mailboxes: []
-  mail_interval: 30
+  mail_interval: 0
   mail_since: "2010-01-01"
 schema:
   tmdb_token: password?
@@ -35,5 +35,5 @@ schema:
       username: str
       password: password
       folder: str?
-  mail_interval: int(10,1440)
+  mail_interval: int(0,1440)
   mail_since: str?

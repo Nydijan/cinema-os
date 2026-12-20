@@ -5,6 +5,7 @@ import logging
 import os
 import random
 from contextlib import asynccontextmanager
+from urllib.parse import quote
 from pathlib import Path
 
 from fastapi import FastAPI, Form, Request, UploadFile
@@ -17,6 +18,7 @@ from .config import DATA_DIR, load_settings
 from .db import DIGITAL, KINDS, SOURCES, Database
 from .receipts import MAX_MAIL_BYTES
 from .importer import Importer, ha_notifier
+from .mailboxes import MailboxError, MailboxStore
 from .mqtt import Publisher
 from .tmdb import TMDB, TMDBError, poster_url
 
@@ -41,13 +43,21 @@ def changed():
     mqtt.publish(full_stats())
 
 
+# Postfächer liegen im privaten Datenordner, nicht in der (für Admins lesbaren) Add-on-Konfiguration.
+mailbox_store = MailboxStore(DATA_DIR / "mailboxes.json")
+legacy_mailboxes = bool(settings.mailboxes)          # stehen noch Zugangsdaten in der HA-Konfiguration?
+if mailbox_store.migrate(settings.mailboxes):
+    logging.getLogger("cinema_os").info("Postfächer aus der App-Konfiguration übernommen")
+settings.mailboxes = mailbox_store.load()
+
 importer = Importer(db, lambda: tmdb, on_change=changed, notify=ha_notifier(), settings=settings)
 
 
 @asynccontextmanager
 async def lifespan(_app):
     mqtt.start(full_stats)
-    task = asyncio.create_task(importer.loop(settings.mail_interval)) if settings.mailboxes else None
+    # Standard: Abruf nur auf Knopfdruck. Ein Intervall > 0 in der Konfiguration schaltet den Takt ein.
+    task = asyncio.create_task(importer.loop(settings.mail_interval)) if settings.mail_interval > 0 else None
     yield
     if task:
         task.cancel()
@@ -267,10 +277,27 @@ async def delete_tag(request: Request, tag_id: int):
 
 
 @app.get("/einstellungen", response_class=HTMLResponse)
-async def settings_page(request: Request, importiert: int | None = None):
+async def settings_page(request: Request, importiert: int | None = None, postfach: str = ""):
     return render(request, "settings.html", stats=db.stats(), mqtt_on=mqtt.ready.is_set(), tags=db.tags(),
-                  mailboxes=settings.mailboxes, last_sync=db.meta_get("last_sync"),
-                  importiert=importiert, page="settings")
+                  mailboxes=mailbox_store.public(), legacy_mailboxes=legacy_mailboxes,
+                  mail_interval=settings.mail_interval, last_sync=db.meta_get("last_sync"),
+                  importiert=importiert, postfach=postfach, page="settings")
+
+
+@app.post("/postfaecher")
+async def save_mailbox(request: Request, name: str = Form(""), host: str = Form(...), port: str = Form("993"),
+                       username: str = Form(...), password: str = Form(""), folder: str = Form("INBOX")):
+    try:
+        settings.mailboxes = mailbox_store.save(name, host, port, username, password, folder)
+    except MailboxError as e:
+        return go(request, "/einstellungen?postfach=" + quote(str(e)) + "#postfaecher")
+    return go(request, "/einstellungen?postfach=gespeichert#postfaecher")
+
+
+@app.post("/postfaecher/loeschen")
+async def delete_mailbox(request: Request, name: str = Form(...)):
+    settings.mailboxes = mailbox_store.remove(name)
+    return go(request, "/einstellungen?postfach=entfernt#postfaecher")
 
 
 @app.get("/film/{movie_id}/zuordnen", response_class=HTMLResponse)
@@ -375,7 +402,7 @@ async def split_save(request: Request, movie_id: int):
 @app.get("/import", response_class=HTMLResponse)
 async def import_page(request: Request, meldung: str = ""):
     return render(request, "import.html", items=db.list_imports("pending"), counts=db.import_counts(),
-                  recent=db.list_imports("imported", limit=15), mailboxes=settings.mailboxes,
+                  recent=db.list_imports("imported", limit=15), mailboxes=mailbox_store.public(),
                   last_sync=db.meta_get("last_sync"), sync_error=db.meta_get("last_sync_error"),
                   busy=importer.lock.locked(), meldung=meldung, page="import")
 
