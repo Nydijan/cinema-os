@@ -14,7 +14,7 @@
     <nav class="nav">
       <a href="{{ base }}/" class="{{ 'on' if page == 'home' }}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></svg>Home</a>
-      <a href="{{ base }}/sammlung" class="{{ 'on' if page == 'collection' }}">
+      <a href="{{ base }}/sammlung" data-sammlung class="{{ 'on' if page == 'collection' }}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="16" rx="1"/><path d="M17.5 5l3.5 1-4 14-3.5-1z"/></svg>Sammlung</a>
       <a href="{{ base }}/hinzufuegen" class="{{ 'on' if page == 'add' }}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Hinzufügen</a>
@@ -27,5 +27,16 @@
   </aside>
   <main>{% block content %}{% endblock %}</main>
 </div>
+<script>
+// „Sammlung“ öffnet die zuletzt besuchte Stelle der Sammlung wieder.
+document.addEventListener("click", function (e) {
+  const a = e.target.closest("a[data-sammlung]");
+  if (!a || e.ctrlKey || e.metaKey) return;
+  try {
+    const s = JSON.parse(sessionStorage.getItem("cinema_os_sammlung") || "null");
+    if (s && s.url && s.url.split("?")[0] === new URL(a.href).pathname) { e.preventDefault(); location.href = s.url; }
+  } catch (err) {}
+});
+</script>
 </body>
 </html>

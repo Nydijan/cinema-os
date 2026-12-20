@@ -1,9 +1,27 @@
 {% extends "base.html" %}
-{% block title %}Sammlung · Cinema OS{% endblock %}
+{% block title %}Sammlung · Cinema OS<script>
+// Stelle in der Sammlung merken (Filter + Scrollposition), damit „Sammlung“ dorthin zurückführt.
+(function () {
+  const KEY = "cinema_os_sammlung";
+  const here = () => location.pathname + location.search;
+  const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ url: here(), y: Math.round(scrollY) })); } catch (e) {} };
+  let saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem(KEY) || "null"); } catch (e) {}
+  if (saved && saved.url === here() && saved.y > 0) {
+    const restore = () => scrollTo(0, saved.y);
+    restore(); addEventListener("load", restore, { once: true });
+  }
+  let t; addEventListener("scroll", () => { clearTimeout(t); t = setTimeout(save, 150); }, { passive: true });
+  document.addEventListener("click", e => { if (e.target.closest("a.poster")) save(); });
+  document.body.addEventListener("htmx:afterSettle", e => { if (e.detail.target.id === "grid") save(); });
+  addEventListener("pagehide", save);
+})();
+</script>
+{% endblock %}
 {% block content %}
 <div class="wrap">
   <h1>Meine Sammlung</h1>
-  <form class="filters" hx-get="{{ base }}/sammlung" hx-target="#grid" hx-push-url="false"
+  <form class="filters" hx-get="{{ base }}/sammlung" hx-target="#grid" hx-replace-url="true"
         hx-trigger="input changed delay:250ms from:input[type=search], change">
     <input type="search" name="q" value="{{ q }}" placeholder="Titel, Regie oder Besetzung …" autocomplete="off">
     <select name="genre">
@@ -26,4 +44,22 @@
   </form>
   <div id="grid">{% include "partials/grid.html" %}</div>
 </div>
+<script>
+// Stelle in der Sammlung merken (Filter + Scrollposition), damit „Sammlung“ dorthin zurückführt.
+(function () {
+  const KEY = "cinema_os_sammlung";
+  const here = () => location.pathname + location.search;
+  const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ url: here(), y: Math.round(scrollY) })); } catch (e) {} };
+  let saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem(KEY) || "null"); } catch (e) {}
+  if (saved && saved.url === here() && saved.y > 0) {
+    const restore = () => scrollTo(0, saved.y);
+    restore(); addEventListener("load", restore, { once: true });
+  }
+  let t; addEventListener("scroll", () => { clearTimeout(t); t = setTimeout(save, 150); }, { passive: true });
+  document.addEventListener("click", e => { if (e.target.closest("a.poster")) save(); });
+  document.body.addEventListener("htmx:afterSettle", e => { if (e.detail.target.id === "grid") save(); });
+  addEventListener("pagehide", save);
+})();
+</script>
 {% endblock %}

@@ -1,9 +1,13 @@
 # Changelog
 
+## 0.4.1
+
+- Sammlung merkt sich Filter, Sortierung und Scrollposition. Über „Sammlung“ oder die Zurück-Taste kommst du an dieselbe Stelle zurück.
+
 ## 0.4.0
 
 - Neu: Boxsets in Einzelfilme aufteilen. Die App findet die Filmreihe auf TMDB, du hakst die Filme ab; jeder bekommt eine eigene Version mit Kaufdatum, anteiligem Preis und den Kategorien der Box.
-- Boxen (Trilogie, 3er Box, Collection, 1-5 …) werden beim Import erkannt und nicht mehr als Einzelfilm geraten. In der Prüfliste: „Box übernehmen &amp; aufteilen“.
+- Boxen (Trilogie, 3er Box, Collection, 1-5 …) werden beim Import erkannt und nicht mehr als Einzelfilm geraten. In der Prüfliste: „Box übernehmen & aufteilen“.
 
 ## 0.3.3
 
