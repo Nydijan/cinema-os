@@ -154,3 +154,36 @@ def test_edit_edition(client):
     other = db.add_movie({"title": "Drive"}); oid = db.add_edition(other, {"source": "amazon", "price": 5.99})
     client.post(f"/film/{mid}/ausgabe/{oid}", data={"source": "dvd", "price": "1"})
     assert db.get_movie(other)["editions"][0]["source"] == "amazon"
+
+
+def test_categories_and_home_gallery(client):
+    db = client.main.db
+    tags = {t["name"]: t for t in db.tags()}
+    assert set(tags) == {"Alltime Favorite", "Guilty Pleasure"} and tags["Alltime Favorite"]["on_home"]
+    fav = tags["Alltime Favorite"]["id"]
+    mid = db.add_movie({"title": "Blade Runner 2049", "backdrop_path": "/b.jpg"})
+    db.add_edition(mid, {"source": "apple"})
+    home = client.get("/").text
+    assert "Noch keine Filme in „Alltime Favorite“" in home
+    # per HTMX zuordnen
+    r = client.post(f"/film/{mid}/kategorie/{fav}", headers={"HX-Request": "true"})
+    assert "✓ Alltime Favorite" in r.text and "<html" not in r.text
+    home = client.get("/").text
+    assert "Aus deinen Lieblingsfilmen" in home and "Blade Runner 2049" in home
+    assert client.get("/sammlung", params={"kategorie": fav}).text.count('class="poster') == 1
+    # eigene Kategorie anlegen, umbenennen, auf Home, löschen
+    client.post("/kategorien", data={"name": "Weihnachtsfilme", "color": "#5cc98a", "on_home": "1"})
+    new = next(t for t in db.tags() if t["name"] == "Weihnachtsfilme")
+    client.post(f"/kategorien/{new['id']}", data={"name": "X-Mas", "color": "#ff0000"})
+    t = next(t for t in db.tags() if t["id"] == new["id"])
+    assert t["name"] == "X-Mas" and not t["on_home"]
+    client.post(f"/kategorien/{new['id']}/loeschen")
+    assert all(t["id"] != new["id"] for t in db.tags())
+    # Export enthält Kategorien, erneuter Import dupliziert nichts
+    exp = client.get("/export.json").json()
+    assert exp["movie_tags"][0]["tag_id"] == fav
+    client.post("/import", files={"file": ("e.json", json.dumps(exp), "application/json")})
+    assert len(db.tags()) == 2 and db.tags()[0]["count"] == 1
+    # entfernen
+    client.post(f"/film/{mid}/kategorie/{fav}")
+    assert db.get_movie(mid)["tag_ids"] == []

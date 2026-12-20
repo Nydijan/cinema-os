@@ -5,7 +5,7 @@
 <section class="hero{{ '' if featured.backdrop_path else ' nobg' }}">
   {% if featured.backdrop_path %}<div class="bg" style="background-image:url('{{ poster(featured.backdrop_path, 'w1280') }}')"></div>{% endif %}
   <div class="content">
-    <div class="eyebrow">Zuletzt hinzugefügt</div>
+    <div class="eyebrow">{{ eyebrow }}</div>
     <h1>{{ featured.title }}</h1>
     {{ meta(featured) }}
     {% if featured.overview %}<p>{{ featured.overview }}</p>{% endif %}
@@ -14,7 +14,7 @@
 </section>
 {% endif %}
 <div class="wrap">
-  {% if not featured %}
+  {% if not has_movies %}
   <div class="empty">
     <h2>Willkommen im Cinema OS</h2>
     <p>Noch keine Filme in der Sammlung.</p>
@@ -22,15 +22,31 @@
   </div>
   {% else %}
   <div class="stats">
-    <div class="stat hl"><b>{{ stats.movies }}</b><span>Filme</span></div>
+    <a class="stat hl" href="{{ base }}/sammlung"><b>{{ stats.movies }}</b><span>Filme</span></a>
     <div class="stat"><b>{{ stats.uhd }}</b><span>in 4K</span></div>
     <div class="stat"><b>{{ stats.unwatched }}</b><span>ungesehen</span></div>
     <div class="stat"><b>{{ stats.apple }}</b><span>Apple TV</span></div>
     <div class="stat"><b>{{ stats.amazon }}</b><span>Prime Video</span></div>
     {% if stats.pending %}<a class="stat" href="{{ base }}/sammlung"><b style="color:var(--gold-2)">{{ stats.pending }}</b><span>zu prüfen</span></a>{% endif %}
   </div>
-  <h2>Neu in der Sammlung</h2>
-  <div class="row">{% for m in recent %}{% include "partials/poster.html" %}{% endfor %}</div>
+
+  {% for g in galleries %}
+  <section class="gallery" style="--tag: {{ g.tag.color }}">
+    <div class="gallery-head">
+      <h2><span class="tagdot"></span>{{ g.tag.name }}</h2>
+      {% if g.movies %}<a class="muted small" href="{{ base }}/sammlung?kategorie={{ g.tag.id }}">Alle {{ g.tag.count }} ansehen</a>{% endif %}
+    </div>
+    {% if g.movies %}
+    <div class="gallery-grid">
+      {% for m in g.movies %}{% include "partials/poster.html" %}{% endfor %}
+    </div>
+    {% else %}
+    <div class="gallery-empty">Noch keine Filme in „{{ g.tag.name }}“. Öffne einen Film und tippe dort auf die Kategorie.</div>
+    {% endif %}
+  </section>
+  {% else %}
+  <div class="gallery-empty">Keine Kategorie ist für die Startseite ausgewählt. Das stellst du unter <a href="{{ base }}/einstellungen#kategorien">Setup</a> ein.</div>
+  {% endfor %}
   {% endif %}
 </div>
 {% endblock %}

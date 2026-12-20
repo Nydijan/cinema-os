@@ -10,6 +10,10 @@
       <option value="">Alle Genres</option>
       {% for g in genres %}<option {{ 'selected' if g == genre }}>{{ g }}</option>{% endfor %}
     </select>
+    <select name="kategorie">
+      <option value="">Alle Kategorien</option>
+      {% for t in tags %}<option value="{{ t.id }}" {{ 'selected' if t.id == kategorie }}>{{ t.name }} ({{ t.count }})</option>{% endfor %}
+    </select>
     <select name="source">
       <option value="">Alle Quellen</option>
       {% for k, v in SOURCES.items() %}<option value="{{ k }}" {{ 'selected' if k == source }}>{{ v }}</option>{% endfor %}

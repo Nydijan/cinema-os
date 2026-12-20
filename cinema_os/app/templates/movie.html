@@ -20,6 +20,7 @@
         {% if m.cast %}<dt>Besetzung</dt><dd>{{ m.cast[:6]|join(', ') }}</dd>{% endif %}
         {% if m.collection_name %}<dt>Filmreihe</dt><dd>{{ m.collection_name }}</dd>{% endif %}
       </dl>
+      {% include "partials/movie_tags.html" %}
       <div class="actions">
         <form method="post" action="{{ base }}/film/{{ m.id }}/gesehen">
           <button class="btn {{ 'gold' if not m.watched }}">{{ 'Als gesehen markieren' if not m.watched else '✓ Gesehen' }}</button>

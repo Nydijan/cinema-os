@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- Eigene Kategorien (Start: „Alltime Favorite“, „Guilty Pleasure“), in Setup anlegen, umbenennen, färben, löschen
+- Kategorien am Film per Klick zuordnen, in der Sammlung filtern
+- Startseite zeigt Galerien der Kategorien mit „Home“, z. B. Lieblingsfilme
+- Export und Import enthalten Kategorien, Import legt manuelle Filme nicht doppelt an
+
 ## 0.1.2
 
 - Versionen bearbeiten (Preis, Bild, HDR, Ton, Datum, Notiz)

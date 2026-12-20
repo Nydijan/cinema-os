@@ -1,6 +1,7 @@
 """Cinema OS – Web-App (FastAPI, servergerendert, läuft hinter HA Ingress)."""
 import json
 import logging
+import random
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -62,17 +63,28 @@ def changed():
 # ---------------- Seiten ----------------
 @app.get("/", response_class=HTMLResponse)
 async def home(request: Request):
-    movies = db.list_movies(only_owned=True)
-    featured = next((m for m in movies if m.get("backdrop_path")), movies[0] if movies else None)
-    return render(request, "home.html", stats=db.stats(), recent=movies[:12], featured=featured, page="home")
+    galleries = []
+    for tag in db.tags():
+        if tag["on_home"]:
+            galleries.append({"tag": tag, "movies": db.list_movies(tag=tag["id"], sort="tagged", limit=30)})
+    pool = [m for g in galleries for m in g["movies"] if m.get("backdrop_path")]
+    latest = db.list_movies(only_owned=True, limit=24)
+    if pool:
+        featured, eyebrow = random.choice(pool), "Aus deinen Lieblingsfilmen"
+    else:
+        featured = next((m for m in latest if m.get("backdrop_path")), latest[0] if latest else None)
+        eyebrow = "Zuletzt hinzugefügt"
+    return render(request, "home.html", stats=db.stats(), galleries=galleries, featured=featured,
+                  eyebrow=eyebrow, has_movies=bool(latest), page="home")
 
 
 @app.get("/sammlung", response_class=HTMLResponse)
 async def collection(request: Request, q: str = "", genre: str = "", source: str = "",
-                     sort: str = "added", alle: int = 0):
-    movies = db.list_movies(q=q, genre=genre, source=source, sort=sort, only_owned=not alle)
-    ctx = dict(movies=movies, q=q, genre=genre, source=source, sort=sort, alle=alle,
-               genres=db.genres(), page="collection")
+                     sort: str = "added", alle: int = 0, kategorie: str = ""):
+    tag = int(kategorie) if kategorie.isdigit() else None
+    movies = db.list_movies(q=q, genre=genre, source=source, sort=sort, only_owned=not alle and not tag, tag=tag)
+    ctx = dict(movies=movies, q=q, genre=genre, source=source, sort=sort, alle=alle, kategorie=tag,
+               genres=db.genres(), tags=db.tags(), page="collection")
     if request.headers.get("HX-Request") and request.headers.get("HX-Target") == "grid":
         return render(request, "partials/grid.html", **ctx)
     return render(request, "collection.html", **ctx)
@@ -83,7 +95,7 @@ async def movie_page(request: Request, movie_id: int):
     movie = db.get_movie(movie_id)
     if not movie:
         return go(request, "/sammlung")
-    return render(request, "movie.html", m=movie, digital=DIGITAL, page="collection")
+    return render(request, "movie.html", m=movie, digital=DIGITAL, tags=db.tags(), page="collection")
 
 
 @app.get("/hinzufuegen", response_class=HTMLResponse)
@@ -175,9 +187,36 @@ async def delete_movie(request: Request, movie_id: int):
     return go(request, "/sammlung")
 
 
+@app.post("/film/{movie_id}/kategorie/{tag_id}")
+async def toggle_tag(request: Request, movie_id: int, tag_id: int):
+    db.toggle_tag(movie_id, tag_id)
+    if request.headers.get("HX-Request"):
+        return render(request, "partials/movie_tags.html", m=db.get_movie(movie_id), tags=db.tags())
+    return go(request, f"/film/{movie_id}")
+
+
+@app.post("/kategorien")
+async def add_tag(request: Request, name: str = Form(...), color: str = Form(""), on_home: str = Form("")):
+    db.add_tag(name, color or None, bool(on_home))
+    return go(request, "/einstellungen#kategorien")
+
+
+@app.post("/kategorien/{tag_id}")
+async def update_tag(request: Request, tag_id: int, name: str = Form(...), color: str = Form("#e8b04a"),
+                     on_home: str = Form("")):
+    db.update_tag(tag_id, name, color, bool(on_home))
+    return go(request, "/einstellungen#kategorien")
+
+
+@app.post("/kategorien/{tag_id}/loeschen")
+async def delete_tag(request: Request, tag_id: int):
+    db.delete_tag(tag_id)
+    return go(request, "/einstellungen#kategorien")
+
+
 @app.get("/einstellungen", response_class=HTMLResponse)
 async def settings_page(request: Request, importiert: int | None = None):
-    return render(request, "settings.html", stats=db.stats(), mqtt_on=mqtt.ready.is_set(),
+    return render(request, "settings.html", stats=db.stats(), mqtt_on=mqtt.ready.is_set(), tags=db.tags(),
                   importiert=importiert, page="settings")
 
 

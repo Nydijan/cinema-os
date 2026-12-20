@@ -20,6 +20,31 @@
     <p class="muted small">TMDB-Token, Sprache und Region stellst du in Home Assistant ein: Einstellungen → Apps → Cinema OS → Konfiguration.</p>
   </div>
 
+  <div class="panel" id="kategorien">
+    <h2>Kategorien</h2>
+    <p class="muted small">Eigene Listen wie „Alltime Favorite“ oder „Guilty Pleasure“. Kategorien mit Häkchen bei „Home“ erscheinen als Galerie auf der Startseite.</p>
+    <div class="tag-list">
+      {% for t in tags %}
+      <form method="post" action="{{ base }}/kategorien/{{ t.id }}" class="tag-row">
+        <input type="color" name="color" value="{{ t.color }}" title="Farbe">
+        <input name="name" value="{{ t.name }}" maxlength="40" required>
+        <label class="chk"><input type="checkbox" name="on_home" value="1" {{ 'checked' if t.on_home }}> Home</label>
+        <span class="muted small">{{ t.count }} {{ 'Film' if t.count == 1 else 'Filme' }}</span>
+        <button class="btn sm">Speichern</button>
+        <button class="btn sm danger" formaction="{{ base }}/kategorien/{{ t.id }}/loeschen"
+                onclick="return confirm('Kategorie „{{ t.name }}“ löschen? Die Filme bleiben erhalten.')">Löschen</button>
+      </form>
+      {% endfor %}
+      <form method="post" action="{{ base }}/kategorien" class="tag-row new">
+        <input type="color" name="color" value="#5cc98a" title="Farbe">
+        <input name="name" placeholder="Neue Kategorie, z. B. Weihnachtsfilme" maxlength="40" required>
+        <label class="chk"><input type="checkbox" name="on_home" value="1"> Home</label>
+        <span></span>
+        <button class="btn sm gold">Hinzufügen</button>
+      </form>
+    </div>
+  </div>
+
   <div class="panel">
     <h2>Datensicherung</h2>
     <p class="muted">Die Datenbank ist Teil jedes Home-Assistant-Backups. Zusätzlich kannst du die Sammlung als Datei sichern.</p>
