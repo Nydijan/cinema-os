@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Import · Cinema OS{% endblock %}
+{% set PROV = {"apple": "Apple TV", "amazon": "Amazon"} %}
+{% set DISC = {"uhd": "UHD Blu-ray", "bluray": "Blu-ray", "dvd": "DVD"} %}
+{% block content %}
+<div class="wrap">
+  <h1>Import</h1>
+  <p class="muted">Kaufbelege von Apple und Amazon. Eindeutige Käufe landen direkt in der Sammlung, alles andere hier in der Prüfliste.</p>
+  {% if meldung %}<div class="notice" style="margin-top:18px">{{ meldung }}</div>{% endif %}
+  {% if sync_error %}<div class="notice err" style="margin-top:18px">Letzter Abruf: {{ sync_error }}</div>{% endif %}
+
+  <div class="import-top">
+    <div class="panel">
+      <h2>Postfach</h2>
+      {% if mailboxes %}
+        <p class="small">{% for b in mailboxes %}{{ b.name or b.username }}{{ ", " if not loop.last }}{% endfor %} ·
+          letzter Abruf {{ last_sync|zeit }}{% if busy %} · <b>läuft gerade</b>{% endif %}</p>
+        <form method="post" action="{{ base }}/import/abrufen"><button class="btn sm gold" {{ 'disabled' if busy }}>Jetzt abrufen</button></form>
+      {% else %}
+        <p class="small muted">Noch kein Postfach eingerichtet. In Home Assistant: Einstellungen → Apps → Cinema OS → Konfiguration → Postfächer
+          (z. B. imap.web.de, Port 993, Ordner INBOX).</p>
+      {% endif %}
+    </div>
+    <div class="panel">
+      <h2>Belege hochladen</h2>
+      <form method="post" action="{{ base }}/import/dateien" enctype="multipart/form-data" class="upload">
+        <input type="file" name="files" accept=".eml,message/rfc822" multiple required>
+        <button class="btn sm">Einlesen</button>
+      </form>
+      <p class="small muted">.eml-Dateien, z. B. aus Thunderbird herausgezogen. Bereits bekannte Belege werden übersprungen.</p>
+    </div>
+  </div>
+
+  <div class="counts">
+    <span><b>{{ counts.pending or 0 }}</b> offen</span>
+    <span><b>{{ counts.imported or 0 }}</b> übernommen</span>
+    <span><b>{{ counts.ignored or 0 }}</b> ignoriert</span>
+  </div>
+
+  {% if items %}
+  <form method="post" action="{{ base }}/import/sammel" id="sammel">
+    <div class="bulk">
+      <label class="chk"><input type="checkbox" onclick="document.querySelectorAll('.qrow input[name=id]').forEach(c=>c.checked=this.checked)"> Alle</label>
+      <button class="btn sm gold" name="aktion" value="kauf">Markierte als Kauf übernehmen</button>
+      <button class="btn sm" name="aktion" value="leihe">als Leihfilm</button>
+      <button class="btn sm ghost" name="aktion" value="neu_suchen">Neu abgleichen</button>
+      <button class="btn sm danger" name="aktion" value="ignorieren">Ignorieren</button>
+    </div>
+  </form>
+  <div class="queue">
+    {% for i in items %}
+    <div class="qrow" id="imp{{ i.id }}">
+      <input type="checkbox" name="id" value="{{ i.id }}" form="sammel" {{ 'disabled' if not i.tmdb_id and i.media == 'tv' }}>
+      {% if i.match_poster %}<img src="{{ i.match_poster }}" alt="" loading="lazy">{% elif i.artwork %}<img src="{{ i.artwork }}" alt="" loading="lazy">{% else %}<div class="ph"></div>{% endif %}
+      <div class="qinfo">
+        <div class="raw">{{ i.raw_title }}</div>
+        <div class="small muted">
+          {% set d = i.disc|fromjson if i.disc else none %}
+          {{ DISC[d.source] if d else PROV.get(i.provider, i.provider) }}{% if d and d.steelbook %} · Steelbook{% endif %}
+          {% if i.purchase_date %} · {{ i.purchase_date|datum }}{% endif %}
+          {% if i.price %} · {{ i.price|euro }}{% endif %}
+          · {{ {"kauf": "Kauf", "leihe": "Leihe", "offen": "Kauf oder Leihe?"}[i.kind] }}
+        </div>
+        {% if i.tmdb_id %}
+          <div class="match">→ <b>{{ i.match_title }}</b>{% if i.match_year %} ({{ i.match_year }}){% endif %}
+            <span class="conf {{ 'hi' if i.confidence >= 0.9 else 'mid' if i.confidence >= 0.6 else 'lo' }}">{{ (i.confidence * 100)|round|int }} %</span></div>
+        {% elif i.note %}<div class="match muted">{{ i.note }}</div>{% endif %}
+      </div>
+      <div class="qact">
+        {% if i.media != 'tv' %}
+          {% if i.tmdb_id %}
+            {% if i.kind == 'leihe' %}
+              <button class="btn sm" hx-post="{{ base }}/import/{{ i.id }}/uebernehmen" hx-vals='{"kind":"leihe"}' hx-target="#imp{{ i.id }}" hx-swap="outerHTML">Übernehmen</button>
+            {% else %}
+              <button class="btn sm gold" hx-post="{{ base }}/import/{{ i.id }}/uebernehmen" hx-vals='{"kind":"kauf"}' hx-target="#imp{{ i.id }}" hx-swap="outerHTML">Kauf</button>
+              {% if not i.disc %}<button class="btn sm" hx-post="{{ base }}/import/{{ i.id }}/uebernehmen" hx-vals='{"kind":"leihe"}' hx-target="#imp{{ i.id }}" hx-swap="outerHTML">Leihe</button>{% endif %}
+            {% endif %}
+          {% endif %}
+          <a class="btn sm ghost" href="{{ base }}/import/{{ i.id }}/suche">{{ 'Anderer Film' if i.tmdb_id else 'Suchen' }}</a>
+        {% endif %}
+        <button class="btn sm danger" hx-post="{{ base }}/import/{{ i.id }}/ignorieren" hx-target="#imp{{ i.id }}" hx-swap="outerHTML" title="Ignorieren">✕</button>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+    <p class="muted" style="margin-top:22px">Die Prüfliste ist leer.</p>
+  {% endif %}
+
+  {% if recent %}
+  <h2 style="margin-top:34px">Zuletzt übernommen</h2>
+  <ul class="recent">
+    {% for r in recent %}<li><a href="{{ base }}/film/{{ r.movie_id }}">{{ r.match_title or r.title }}</a> <span class="muted small">· {{ r.raw_title }}</span></li>{% endfor %}
+  </ul>
+  {% endif %}
+</div>
+{% endblock %}

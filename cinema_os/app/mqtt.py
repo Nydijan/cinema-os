@@ -26,6 +26,7 @@ SENSORS = {
     "pending_imports": ("Zu prüfen", "mdi:inbox-arrow-down", None),
     "collection_value": ("Sammlungswert", "mdi:cash", "€"),
     "latest_movie": ("Letzter Filmkauf", "mdi:new-box", None),
+    "last_sync": ("Letzte Synchronisierung", "mdi:email-sync", None),
 }
 
 
@@ -72,6 +73,9 @@ def state_payload(stats: dict) -> dict:
         "collection_value": stats["value"],
         "latest_movie": stats["latest_title"] or "–",
         "latest_source": stats["latest_source"],
+        "last_sync": stats.get("last_sync"),
+        "sync_error": "ON" if stats.get("sync_error") else "OFF",
+        "sync_error_text": stats.get("sync_error"),
     }
 
 
@@ -94,10 +98,20 @@ def discovery_messages() -> list[tuple[str, dict]]:
         if key == "collection_value":
             cfg["device_class"] = "monetary"
             cfg.pop("state_class")
+        if key == "last_sync":
+            cfg["device_class"] = "timestamp"
+            cfg["value_template"] = "{{ value_json.last_sync or None }}"
         if key == "latest_movie":
             cfg["json_attributes_topic"] = STATE_TOPIC
             cfg["json_attributes_template"] = "{{ {'anbieter': value_json.latest_source} | tojson }}"
         msgs.append((f"homeassistant/sensor/cinema_os/{key}/config", cfg))
+    msgs.append(("homeassistant/binary_sensor/cinema_os/sync_error/config", {
+        "name": "Synchronisierungsfehler", "unique_id": "cinema_os_sync_error",
+        "default_entity_id": "binary_sensor.cinema_os_sync_error", "device_class": "problem",
+        "state_topic": STATE_TOPIC, "value_template": "{{ value_json.sync_error }}",
+        "json_attributes_topic": STATE_TOPIC,
+        "json_attributes_template": "{{ {'fehler': value_json.sync_error_text} | tojson }}",
+        "availability_topic": AVAIL_TOPIC, "device": DEVICE}))
     return msgs
 
 

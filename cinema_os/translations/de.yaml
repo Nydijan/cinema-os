@@ -1,0 +1,19 @@
+configuration:
+  tmdb_token:
+    name: TMDB Read Access Token
+    description: Langer Token von themoviedb.org → Einstellungen → API.
+  language:
+    name: Sprache
+    description: Sprache für Titel und Beschreibungen, z. B. de-DE.
+  region:
+    name: Region
+  mailboxes:
+    name: Postfächer
+    description: >-
+      Postfächer mit Kaufbelegen von Apple und Amazon. Pro Eintrag Name, IMAP-Server
+      (z. B. imap.web.de), Port 993, Benutzer, Passwort und Ordner (Standard INBOX).
+  mail_interval:
+    name: Abruf-Intervall (Minuten)
+  mail_since:
+    name: Belege ab Datum
+    description: Älteste Mails, die beim Abruf berücksichtigt werden (JJJJ-MM-TT).

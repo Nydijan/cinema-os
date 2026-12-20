@@ -1,7 +1,7 @@
 """Einstellungen: aus /data/options.json (HA-App) oder Umgebungsvariablen (lokal)."""
 import json
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 DATA_DIR = Path(os.environ.get("CINEMA_DATA", "/data"))
@@ -12,6 +12,9 @@ class Settings:
     tmdb_token: str = ""
     language: str = "de-DE"
     region: str = "DE"
+    mailboxes: list = field(default_factory=list)
+    mail_interval: int = 30
+    mail_since: str | None = "2010-01-01"
 
     @property
     def tmdb_enabled(self) -> bool:
@@ -30,4 +33,7 @@ def load_settings() -> Settings:
         tmdb_token=os.environ.get("TMDB_TOKEN", opts.get("tmdb_token") or ""),
         language=opts.get("language") or "de-DE",
         region=opts.get("region") or "DE",
+        mailboxes=[b for b in (opts.get("mailboxes") or []) if isinstance(b, dict) and b.get("host")],
+        mail_interval=int(opts.get("mail_interval") or 30),
+        mail_since=opts.get("mail_since") or None,
     )

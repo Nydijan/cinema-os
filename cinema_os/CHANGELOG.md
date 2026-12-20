@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0
+
+- Neu: Import aus dem Postfach (IMAP). Liest Kaufbelege von Apple, Prime Video und Amazon-Bestellungen.
+- Discs aus Amazon-Bestellungen (Blu-ray, 4K UHD, DVD, Steelbook) werden erkannt, andere Artikel ignoriert.
+- Eindeutige Käufe landen direkt in der Sammlung, alles andere in der neuen Prüfliste (Import).
+- Prüfliste mit Sammelaktionen: als Kauf oder Leihe übernehmen, neu abgleichen, ignorieren, anderen Film wählen.
+- .eml-Dateien lassen sich auch direkt hochladen.
+- Benachrichtigung in Home Assistant bei neuen Käufen.
+- Neue Sensoren: letzte Synchronisierung und Synchronisierungsfehler.
+
 ## 0.2.0
 
 - Eigene Kategorien (Start: „Alltime Favorite“, „Guilty Pleasure“), in Setup anlegen, umbenennen, färben, löschen

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Treffer wählen · Cinema OS{% endblock %}
+{% block content %}
+<div class="wrap">
+  <a class="muted small" href="{{ base }}/import">← Zurück zur Prüfliste</a>
+  <h1>Treffer wählen</h1>
+  <p class="muted">Beleg: <b>{{ imp.raw_title }}</b>{% if imp.price %} · {{ imp.price|euro }}{% endif %}</p>
+  <form method="get" class="searchbar" style="margin-top:14px">
+    <input name="q" value="{{ q }}" placeholder="Titel suchen" autofocus>
+    <button class="btn">Suchen</button>
+  </form>
+  {% if error %}<div class="notice err" style="margin-top:18px">{{ error }}</div>{% endif %}
+  {% if not results and not error %}<p class="muted" style="margin-top:18px">Keine Treffer für „{{ q }}“.</p>{% endif %}
+  <div class="results">
+    {% for r in results %}
+    <div class="result">
+      {% if r.poster %}<img src="{{ r.poster }}" alt="" loading="lazy">{% else %}<div class="ph"></div>{% endif %}
+      <div>
+        <h3>{{ r.title }} {% if r.year %}<span class="muted" style="font-family:var(--body);font-size:.9rem">({{ r.year }})</span>{% endif %}</h3>
+        {% if r.overview %}<p>{{ r.overview }}</p>{% endif %}
+        <form method="post" action="{{ base }}/import/{{ imp.id }}/uebernehmen">
+          <input type="hidden" name="tmdb_id" value="{{ r.tmdb_id }}">
+          {% if imp.kind == 'leihe' or imp.disc %}
+            <input type="hidden" name="kind" value="{{ imp.kind }}"><button class="btn sm gold">Übernehmen</button>
+          {% else %}
+            <button class="btn sm gold" name="kind" value="kauf">Als Kauf übernehmen</button>
+            <button class="btn sm" name="kind" value="leihe">Als Leihe</button>
+          {% endif %}
+        </form>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

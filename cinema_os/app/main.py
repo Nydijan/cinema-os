@@ -1,4 +1,5 @@
 """Cinema OS – Web-App (FastAPI, servergerendert, läuft hinter HA Ingress)."""
+import asyncio
 import json
 import logging
 import random
@@ -13,6 +14,7 @@ from fastapi.templating import Jinja2Templates
 from . import __version__
 from .config import DATA_DIR, load_settings
 from .db import DIGITAL, KINDS, SOURCES, Database
+from .importer import Importer, ha_notifier
 from .mqtt import Publisher
 from .tmdb import TMDB, TMDBError, poster_url
 
@@ -26,10 +28,27 @@ tmdb = TMDB(settings.tmdb_token, settings.language, settings.region) if settings
 mqtt = Publisher()
 
 
+def full_stats() -> dict:
+    s = db.stats()
+    s["last_sync"] = db.meta_get("last_sync")
+    s["sync_error"] = db.meta_get("last_sync_error")
+    return s
+
+
+def changed():
+    mqtt.publish(full_stats())
+
+
+importer = Importer(db, lambda: tmdb, on_change=changed, notify=ha_notifier(), settings=settings)
+
+
 @asynccontextmanager
 async def lifespan(_app):
-    mqtt.start(db.stats)
+    mqtt.start(full_stats)
+    task = asyncio.create_task(importer.loop(settings.mail_interval)) if settings.mailboxes else None
     yield
+    if task:
+        task.cancel()
     mqtt.stop()
 
 
@@ -40,6 +59,9 @@ templates.env.globals.update(SOURCES=SOURCES, KINDS=KINDS, version=__version__, 
 templates.env.filters["euro"] = lambda v: f"{v:,.2f} €".replace(",", "X").replace(".", ",").replace("X", ".") \
     if v is not None else "–"
 templates.env.filters["datum"] = lambda d: ".".join(reversed(d[:10].split("-"))) if d else ""
+templates.env.filters["fromjson"] = lambda s: json.loads(s) if s else None
+templates.env.filters["zeit"] = lambda d: (__import__("datetime").datetime.fromisoformat(d).astimezone()
+                                           .strftime("%d.%m.%Y %H:%M")) if d else "noch nie"
 templates.env.filters["runtime"] = lambda m: f"{m // 60} Std. {m % 60} Min." if m else ""
 
 
@@ -49,15 +71,12 @@ def base(request: Request) -> str:
 
 
 def render(request: Request, name: str, **ctx):
-    return templates.TemplateResponse(request, name, {"base": base(request), "tmdb_on": bool(tmdb), **ctx})
+    return templates.TemplateResponse(request, name, {"base": base(request), "tmdb_on": bool(tmdb),
+                                                      "pending_imports": db.import_counts().get("pending", 0), **ctx})
 
 
 def go(request: Request, path: str):
     return RedirectResponse(base(request) + path, status_code=303)
-
-
-def changed():
-    mqtt.publish(db.stats())
 
 
 # ---------------- Seiten ----------------
@@ -217,7 +236,86 @@ async def delete_tag(request: Request, tag_id: int):
 @app.get("/einstellungen", response_class=HTMLResponse)
 async def settings_page(request: Request, importiert: int | None = None):
     return render(request, "settings.html", stats=db.stats(), mqtt_on=mqtt.ready.is_set(), tags=db.tags(),
+                  mailboxes=settings.mailboxes, last_sync=db.meta_get("last_sync"),
                   importiert=importiert, page="settings")
+
+
+# ---------------- Import ----------------
+@app.get("/import", response_class=HTMLResponse)
+async def import_page(request: Request, meldung: str = ""):
+    return render(request, "import.html", items=db.list_imports("pending"), counts=db.import_counts(),
+                  recent=db.list_imports("imported", limit=15), mailboxes=settings.mailboxes,
+                  last_sync=db.meta_get("last_sync"), sync_error=db.meta_get("last_sync_error"),
+                  busy=importer.lock.locked(), meldung=meldung, page="import")
+
+
+@app.post("/import/abrufen")
+async def import_sync(request: Request):
+    if not settings.mailboxes:
+        return go(request, "/import?meldung=" + "Kein Postfach eingerichtet")
+    asyncio.create_task(importer.sync())
+    await asyncio.sleep(1.5)
+    return go(request, "/import?meldung=Abruf gestartet")
+
+
+@app.post("/import/dateien")
+async def import_files(request: Request, files: list[UploadFile]):
+    new = imported = 0
+    for f in files[:500]:
+        r = await importer.ingest(await f.read(), source="upload")
+        new += r["new"]
+        imported += r["imported"]
+    changed()
+    return go(request, f"/import?meldung={new} neue Positionen, {imported} direkt übernommen")
+
+
+@app.post("/import/sammel")
+async def import_bulk(request: Request):
+    form = await request.form()
+    ids = [int(i) for i in form.getlist("id") if str(i).isdigit()]
+    action = form.get("aktion", "")
+    for iid in ids:
+        if action == "ignorieren":
+            importer.ignore(iid)
+        elif action in ("kauf", "leihe"):
+            await importer.accept(iid, kind=action)
+        elif action == "neu_suchen":
+            await importer.match(iid)
+    changed()
+    return go(request, f"/import?meldung={len(ids)} Positionen bearbeitet")
+
+
+@app.get("/import/{import_id}/suche", response_class=HTMLResponse)
+async def import_search(request: Request, import_id: int, q: str = ""):
+    imp = db.get_import(import_id)
+    if not imp:
+        return go(request, "/import")
+    from .tmdb import clean_title
+    q = q or clean_title(imp["raw_title"])
+    results, error = [], None
+    if tmdb:
+        try:
+            results = await tmdb.search(q)
+        except TMDBError as e:
+            error = str(e)
+    return render(request, "import_search.html", imp=imp, q=q, results=results, error=error, page="import")
+
+
+@app.post("/import/{import_id}/uebernehmen")
+async def import_accept(request: Request, import_id: int, kind: str = Form(""), tmdb_id: int | None = Form(None)):
+    movie_id = await importer.accept(import_id, kind=kind or None, tmdb_id=tmdb_id)
+    changed()
+    if request.headers.get("HX-Request"):
+        return HTMLResponse("")
+    return go(request, f"/film/{movie_id}" if tmdb_id and movie_id else "/import")
+
+
+@app.post("/import/{import_id}/ignorieren")
+async def import_ignore(request: Request, import_id: int):
+    importer.ignore(import_id)
+    if request.headers.get("HX-Request"):
+        return HTMLResponse("")
+    return go(request, "/import")
 
 
 # ---------------- Daten ----------------
@@ -240,7 +338,7 @@ async def import_json(request: Request, file: UploadFile):
 
 @app.get("/api/stats")
 async def api_stats():
-    return JSONResponse(db.stats())
+    return JSONResponse(full_stats())
 
 
 @app.get("/api/health")

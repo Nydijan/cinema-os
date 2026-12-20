@@ -16,8 +16,9 @@
       <dt>Sensoren (MQTT)</dt><dd>{{ 'aktiv' if mqtt_on else 'nicht verbunden' }}</dd>
       <dt>Filme</dt><dd>{{ stats.movies }}</dd>
       <dt>Bekannte Kaufpreise</dt><dd>{{ stats.value|euro }}</dd>
+      <dt>Mail-Import</dt><dd>{% if mailboxes %}{{ mailboxes|length }} Postfach{{ 'er' if mailboxes|length > 1 }} · letzter Abruf {{ last_sync|zeit }}{% else %}kein Postfach eingerichtet{% endif %} · <a href="{{ base }}/import">Prüfliste</a></dd>
     </dl>
-    <p class="muted small">TMDB-Token, Sprache und Region stellst du in Home Assistant ein: Einstellungen → Apps → Cinema OS → Konfiguration.</p>
+    <p class="muted small">TMDB-Token, Sprache, Region und Postfächer stellst du in Home Assistant ein: Einstellungen → Apps → Cinema OS → Konfiguration.</p>
   </div>
 
   <div class="panel" id="kategorien">

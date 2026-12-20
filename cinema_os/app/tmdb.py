@@ -11,11 +11,17 @@ def poster_url(path: str | None, size: str = "w342") -> str | None:
     return f"{IMG}/{size}{path}" if path else None
 
 
+EDITION_WORDS = (r"Limited|Collector'?s|Special|Deluxe|Ultimate|Anniversary|Extended|Uncut|Ungeschnitten|Mediabook|"
+                 r"Steel\s*book|Edition|Remastered|Director'?s\s*Cut|Kinofassung|Digibook|Digipak|Exklusiv|exclusive")
+
+
 def clean_title(title: str) -> str:
-    """Entfernt Store-Zusätze wie '[dt./OV]', '(4K UHD)' oder ein angehängtes Jahr '(2026)'."""
+    """Entfernt Store- und Ausgabe-Zusätze: '[Blu-ray]', '(4K UHD)', '(2026)', 'Limited Steelbook Edition', '- The Movie -'."""
     t = re.sub(r"\[[^\]]*\]", "", title)
-    t = re.sub(r"\((?:\d{4}|4K[^)]*|UHD[^)]*|OmU|OV|dt\.?/OV)\)", "", t, flags=re.I)
-    return re.sub(r"\s+", " ", t).strip(" -–")
+    t = re.sub(r"\((?:[^)]*(?:\d{4}|4K|UHD|Blu-?ray|DVD|OmU|OV|dt\.|Edition|Steelbook|Mediabook)[^)]*)\)", "", t, flags=re.I)
+    t = re.sub(rf"\b(?:{EDITION_WORDS})\b\.?", "", t, flags=re.I)
+    t = re.sub(r"\s*[-–:]\s*(?:The Movie|Der Film|Film)\s*[-–]?\s*$", "", t.strip(), flags=re.I)
+    return re.sub(r"\s+", " ", t).strip(" -–:,")
 
 
 def year_in_title(title: str) -> int | None:

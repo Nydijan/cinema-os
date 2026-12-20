@@ -201,3 +201,34 @@ details[open] summary { margin-bottom: 14px; }
   .row { grid-auto-columns: 120px; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 16px 12px; }
 }
+
+/* Import */
+.nbadge { margin-left: auto; min-width: 20px; padding: 1px 7px; border-radius: 999px; background: var(--gold); color: #1a1203; font-size: .72rem; font-weight: 700; text-align: center; }
+.import-top { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.import-top .panel { margin-top: 22px; }
+.import-top h2 { margin-top: 0; }
+.upload { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.upload input[type=file] { flex: 1; min-width: 0; font-size: .85rem; }
+.counts { display: flex; gap: 22px; margin: 26px 0 8px; color: var(--muted); font-size: .92rem; }
+.counts b { color: var(--text); font-size: 1.1rem; }
+.bulk { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 0; position: sticky; top: 0; background: var(--bg); z-index: 2; }
+.queue { display: grid; gap: 10px; }
+.qrow { display: grid; grid-template-columns: 22px 46px 1fr auto; gap: 14px; align-items: center; padding: 10px 14px;
+        background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.qrow img, .qrow .ph { width: 46px; aspect-ratio: 2/3; object-fit: cover; border-radius: 5px; background: var(--bg-2); }
+.qinfo { min-width: 0; }
+.qinfo .raw { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.match { margin-top: 4px; font-size: .9rem; }
+.conf { margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: .72rem; font-weight: 700; }
+.conf.hi { background: rgba(92,201,138,.18); color: #7fdca6; }
+.conf.mid { background: rgba(232,176,74,.16); color: var(--gold-2); }
+.conf.lo { background: rgba(217,83,79,.16); color: #e7a3a0; }
+.qact { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.recent { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 6px; }
+.searchbar { display: flex; gap: 10px; } .searchbar input { flex: 1; }
+@media (max-width: 760px) {
+  .import-top { grid-template-columns: 1fr; }
+  .qrow { grid-template-columns: 22px 40px 1fr; }
+  .qact { grid-column: 2 / -1; justify-content: flex-start; }
+  .nbadge { margin-left: 4px; }
+}

@@ -1,0 +1,240 @@
+"""Import-Pipeline: Postfach abrufen → Belege lesen → TMDB-Abgleich → Sammlung oder Prüfliste."""
+import asyncio
+import imaplib
+import json
+import logging
+import os
+import re
+import unicodedata
+from datetime import date, datetime, timezone
+
+import httpx
+
+from .receipts import parse_message
+from .tmdb import TMDBError, clean_title, poster_url, year_in_title
+
+log = logging.getLogger("cinema_os.import")
+
+SENDERS = ["primevideo.com", "apple.com", "bestellbestaetigung@amazon.de", "auto-confirm@amazon.de"]          # IMAP-Suche nach Absender (Teilstring)
+AUTO_ACCEPT = 0.9                                 # ab dieser Sicherheit ohne Rückfrage übernehmen
+
+
+def normalize(s: str) -> str:
+    s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower()
+    s = re.sub(r"\b(the|der|die|das|a|an)\b", " ", s)
+    return re.sub(r"[^a-z0-9]+", "", s)
+
+
+def score(query: str, year: int | None, cand: dict) -> float:
+    q = normalize(clean_title(query))
+    names = {normalize(cand.get("title") or ""), normalize(cand.get("original_title") or "")}
+    if q in names:
+        s = 0.92
+    elif any(n and (n.startswith(q) or q.startswith(n)) for n in names):
+        s = 0.6
+    else:
+        s = 0.35
+    if year and cand.get("year"):
+        s += 0.08 if abs(cand["year"] - year) <= 1 else -0.3
+    return round(max(0.0, min(1.0, s)), 2)
+
+
+async def itunes_year(store_id: str) -> int | None:
+    """Erscheinungsjahr zur Apple-Store-ID (öffentliche iTunes-Lookup-API)."""
+    try:
+        async with httpx.AsyncClient(timeout=8) as c:
+            r = await c.get("https://itunes.apple.com/lookup", params={"id": store_id, "country": "de"})
+            res = r.json().get("results") or []
+            return int(res[0]["releaseDate"][:4]) if res and res[0].get("releaseDate") else None
+    except (httpx.HTTPError, ValueError, KeyError):
+        return None
+
+
+class Importer:
+    def __init__(self, db, get_tmdb, on_change=lambda: None, notify=None, settings=None):
+        self.db, self.get_tmdb, self.on_change = db, get_tmdb, on_change
+        self.notify = notify or (lambda title, msg: None)
+        self.settings = settings
+        self.lock = asyncio.Lock()
+
+    # ---------- Belege verarbeiten ----------
+    async def ingest(self, raw: bytes, source: str = "mail", mailbox: str = "") -> dict:
+        mid, items = parse_message(raw)
+        if mid and self.db.message_seen(mid):
+            return {"skipped": 1, "new": 0, "imported": 0}
+        stats = {"skipped": 0, "new": 0, "imported": 0}
+        for item in items:
+            if self.db.edition_exists(item["provider"], item.get("order_id"), item.get("store_id")):
+                continue
+            item.update(source=source, message_id=mid, disc=json.dumps(item["disc"]) if item.get("disc") else None)
+            iid = self.db.add_import(item)
+            if iid is None:
+                continue
+            stats["new"] += 1
+            if await self.match(iid):
+                stats["imported"] += 1
+        if mid:
+            self.db.mark_seen(mid, mailbox)
+        return stats
+
+    async def match(self, import_id: int) -> bool:
+        """TMDB-Treffer suchen. Gibt True zurück, wenn die Position direkt übernommen wurde."""
+        imp = self.db.get_import(import_id)
+        tmdb = self.get_tmdb()
+        if not imp or not tmdb:
+            return False
+        if imp["media"] == "tv":
+            self.db.update_import(import_id, note="Serie – wird mit der Serien-Unterstützung übernommen")
+            return False
+        year = year_in_title(imp["raw_title"])
+        if not year and imp["provider"] == "apple" and imp["store_id"]:
+            year = await itunes_year(imp["store_id"])
+        try:
+            results = await tmdb.search(imp["raw_title"], year)
+        except TMDBError as e:
+            self.db.update_import(import_id, note=str(e))
+            return False
+        if not results:
+            self.db.update_import(import_id, note="Kein TMDB-Treffer")
+            return False
+        scored = sorted(((score(imp["raw_title"], year, r), r) for r in results[:5]), key=lambda x: -x[0])
+        conf, best = scored[0]
+        if len(scored) > 1 and scored[1][0] >= conf and conf < 1:      # zwei gleich gute Treffer
+            conf = min(conf, 0.7)
+        self.db.update_import(import_id, tmdb_id=best["tmdb_id"], match_title=best["title"],
+                              match_year=best.get("year"), match_poster=best.get("poster"), confidence=conf,
+                              note=None)
+        if conf >= AUTO_ACCEPT and imp["kind"] in ("kauf", "leihe"):
+            await self.accept(import_id, notify=True)
+            return True
+        return False
+
+    async def accept(self, import_id: int, kind: str | None = None, tmdb_id: int | None = None,
+                     notify: bool = False) -> int | None:
+        imp = self.db.get_import(import_id)
+        if not imp or imp["status"] == "imported":
+            return imp and imp["movie_id"]
+        tmdb = self.get_tmdb()
+        tmdb_id = tmdb_id or imp["tmdb_id"]
+        data = None
+        if tmdb and tmdb_id:
+            try:
+                data = await tmdb.details(tmdb_id)
+            except TMDBError:
+                data = None
+        if not data:
+            data = {"tmdb_id": tmdb_id, "title": imp["match_title"] or clean_title(imp["raw_title"]),
+                    "year": imp["match_year"] or year_in_title(imp["raw_title"])}
+        movie_id = self.db.add_movie(data)
+        kind = kind if kind in ("kauf", "leihe", "offen") else imp["kind"]
+        disc = json.loads(imp["disc"]) if imp.get("disc") else None
+        self.db.add_edition(movie_id, {
+            "source": disc["source"] if disc else imp["provider"], "kind": kind,
+            "video": disc["video"] if disc else None, "steelbook": disc["steelbook"] if disc else False, "price": imp["price"], "purchase_date": imp["purchase_date"],
+            "order_id": imp["order_id"], "store_id": imp["store_id"],
+            "note": imp["raw_title"] if normalize(imp["raw_title"]) != normalize(data["title"]) else None,
+        })
+        self.db.update_import(import_id, status="imported", movie_id=movie_id, kind=kind, tmdb_id=tmdb_id)
+        self.on_change()
+        if notify and kind == "kauf":
+            src = {"uhd": "UHD Blu-ray", "bluray": "Blu-ray", "dvd": "DVD"}.get(disc["source"]) if disc else \
+                {"apple": "Apple TV", "amazon": "Prime Video"}.get(imp["provider"], imp["provider"])
+            self.notify("Neuer Film in Cinema OS", f"{data['title']} · {src}")
+        return movie_id
+
+    def ignore(self, import_id: int) -> None:
+        self.db.update_import(import_id, status="ignored")
+        self.on_change()
+
+    # ---------- Postfächer ----------
+    def _fetch(self, box: dict, since: str | None) -> list[bytes]:
+        """Neue Belege eines Postfachs holen (blockierend, läuft im Thread)."""
+        host, port = box["host"], int(box.get("port") or 993)
+        conn = imaplib.IMAP4_SSL(host, port, timeout=30)
+        try:
+            conn.login(box["username"], box["password"])
+            folder = box.get("folder") or "INBOX"
+            typ, _ = conn.select(f'"{folder}"', readonly=True)
+            if typ != "OK":
+                raise RuntimeError(f"Ordner „{folder}“ nicht gefunden")
+            crit = []
+            if since:
+                d = date.fromisoformat(since)
+                crit += ["SINCE", d.strftime("%d-%b-%Y")]
+            uids = set()
+            for sender in SENDERS:
+                typ, data = conn.uid("SEARCH", None, *crit, "FROM", f'"{sender}"')
+                if typ == "OK" and data and data[0]:
+                    uids.update(data[0].split())
+            out = []
+            for uid in sorted(uids, key=int):
+                typ, data = conn.uid("FETCH", uid, "(BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])")
+                header = data[0][1].decode(errors="ignore") if typ == "OK" and data and data[0] else ""
+                m = re.search(r"<[^>]+>", header)
+                if m and self.db.message_seen(m.group(0)):
+                    continue
+                typ, data = conn.uid("FETCH", uid, "(BODY.PEEK[])")
+                if typ == "OK" and data and isinstance(data[0], tuple):
+                    out.append(data[0][1])
+            return out
+        finally:
+            try:
+                conn.logout()
+            except Exception:  # noqa: BLE001
+                pass
+
+    async def sync(self) -> dict:
+        if self.lock.locked():
+            return {"busy": True}
+        async with self.lock:
+            boxes = [b for b in (self.settings.mailboxes if self.settings else []) if b.get("host")]
+            total = {"new": 0, "imported": 0, "errors": []}
+            for box in boxes:
+                name = box.get("name") or box["username"]
+                try:
+                    raws = await asyncio.to_thread(self._fetch, box, self.settings.mail_since)
+                    for raw in raws:
+                        r = await self.ingest(raw, "mail", name)
+                        total["new"] += r["new"]
+                        total["imported"] += r["imported"]
+                    log.info("Postfach %s: %d neue Mails, %d Positionen, %d übernommen",
+                             name, len(raws), total["new"], total["imported"])
+                except (imaplib.IMAP4.error, OSError, RuntimeError, ValueError) as e:
+                    msg = str(e) or e.__class__.__name__
+                    if "AUTHENTICATIONFAILED" in msg.upper() or "LOGIN" in msg.upper():
+                        msg = "Anmeldung fehlgeschlagen. Benutzer, Passwort und IMAP-Freigabe prüfen."
+                    total["errors"].append(f"{name}: {msg}")
+                    log.warning("Postfach %s: %s", name, msg)
+            self.db.meta_set("last_sync", datetime.now(timezone.utc).isoformat(timespec="seconds"))
+            self.db.meta_set("last_sync_error", "; ".join(total["errors"]) or None)
+            self.on_change()
+            return total
+
+    async def loop(self, interval_min: int):
+        await asyncio.sleep(20)
+        while True:
+            try:
+                await self.sync()
+            except Exception:  # noqa: BLE001 – Schleife darf nie sterben
+                log.exception("Import fehlgeschlagen")
+            await asyncio.sleep(max(10, interval_min) * 60)
+
+
+def ha_notifier():
+    """Benachrichtigung in Home Assistant über die Supervisor-Core-API."""
+    from .mqtt import supervisor_token
+
+    def notify(title: str, message: str):
+        token = supervisor_token()
+        if not token:
+            return
+        try:
+            httpx.post("http://supervisor/core/api/services/persistent_notification/create", timeout=5,
+                       headers={"Authorization": f"Bearer {token}"},
+                       json={"title": title, "message": message, "notification_id": f"cinema_os_{abs(hash(message))}"})
+        except httpx.HTTPError as e:
+            log.info("Benachrichtigung fehlgeschlagen: %s", e)
+    return notify
+
+
+__all__ = ["Importer", "ha_notifier", "poster_url", "os"]

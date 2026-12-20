@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS movies (
@@ -54,6 +54,38 @@ CREATE TABLE IF NOT EXISTS tags (
     color TEXT NOT NULL DEFAULT '#e8b04a',
     on_home INTEGER NOT NULL DEFAULT 0,
     position INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS imports (
+    id INTEGER PRIMARY KEY,
+    provider TEXT NOT NULL,
+    order_id TEXT,
+    store_id TEXT,
+    raw_title TEXT NOT NULL,
+    title TEXT NOT NULL,
+    media TEXT NOT NULL DEFAULT 'movie',
+    kind TEXT NOT NULL DEFAULT 'offen',
+    price REAL,
+    purchase_date TEXT,
+    artwork TEXT,
+    disc TEXT,
+    source TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    tmdb_id INTEGER,
+    match_title TEXT,
+    match_year INTEGER,
+    match_poster TEXT,
+    confidence REAL DEFAULT 0,
+    movie_id INTEGER REFERENCES movies(id) ON DELETE SET NULL,
+    message_id TEXT,
+    note TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE (provider, order_id, raw_title)
+);
+CREATE INDEX IF NOT EXISTS idx_imports_status ON imports(status);
+CREATE TABLE IF NOT EXISTS seen_messages (
+    message_id TEXT PRIMARY KEY,
+    mailbox TEXT,
+    seen_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS movie_tags (
     movie_id INTEGER NOT NULL REFERENCES movies(id) ON DELETE CASCADE,
@@ -235,6 +267,71 @@ class Database:
             if c.execute("DELETE FROM movie_tags WHERE movie_id=? AND tag_id=?", (movie_id, tag_id)).rowcount == 0:
                 c.execute("INSERT OR IGNORE INTO movie_tags VALUES (?,?,?)", (movie_id, tag_id, now()))
 
+    # ---------- Import ----------
+    def add_import(self, item: dict) -> int | None:
+        """Neue Position aus einem Beleg. Gibt None zurück, wenn sie schon bekannt ist."""
+        with self.conn() as c:
+            try:
+                return c.execute(
+                    """INSERT INTO imports (provider, order_id, store_id, raw_title, title, media, kind, price,
+                       purchase_date, artwork, disc, source, message_id, created_at)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (item["provider"], item.get("order_id"), item.get("store_id"), item["raw_title"],
+                     item["title"], item.get("media", "movie"), item.get("kind", "offen"), item.get("price"),
+                     item.get("purchase_date"), item.get("artwork"), item.get("disc"), item.get("source", "mail"),
+                     item.get("message_id"), now())).lastrowid
+            except sqlite3.IntegrityError:
+                return None
+
+    def get_import(self, import_id: int) -> dict | None:
+        with self.conn() as c:
+            row = c.execute("SELECT * FROM imports WHERE id=?", (import_id,)).fetchone()
+            return dict(row) if row else None
+
+    def list_imports(self, status: str = "pending", limit: int = 500) -> list[dict]:
+        with self.conn() as c:
+            return [dict(r) for r in c.execute(
+                "SELECT * FROM imports WHERE status=? ORDER BY purchase_date DESC, id DESC LIMIT ?", (status, limit))]
+
+    def import_counts(self) -> dict:
+        with self.conn() as c:
+            return {r["status"]: r["n"] for r in c.execute("SELECT status, COUNT(*) AS n FROM imports GROUP BY status")}
+
+    IMPORT_FIELDS = {"status", "tmdb_id", "match_title", "match_year", "match_poster", "confidence",
+                     "movie_id", "note", "kind"}
+
+    def update_import(self, import_id: int, **fields) -> None:
+        fields = {k: v for k, v in fields.items() if k in self.IMPORT_FIELDS}
+        if not fields:
+            return
+        with self.conn() as c:
+            c.execute(f"UPDATE imports SET {', '.join(f'{k}=?' for k in fields)} WHERE id=?",
+                      (*fields.values(), import_id))
+
+    def edition_exists(self, provider: str, order_id: str | None, store_id: str | None) -> bool:
+        if not order_id:
+            return False
+        with self.conn() as c:
+            return c.execute("SELECT 1 FROM editions WHERE source=? AND order_id=? AND COALESCE(store_id,'')=COALESCE(?,'')",
+                             (provider, order_id, store_id)).fetchone() is not None
+
+    def message_seen(self, message_id: str) -> bool:
+        with self.conn() as c:
+            return c.execute("SELECT 1 FROM seen_messages WHERE message_id=?", (message_id,)).fetchone() is not None
+
+    def mark_seen(self, message_id: str, mailbox: str = "") -> None:
+        with self.conn() as c:
+            c.execute("INSERT OR IGNORE INTO seen_messages VALUES (?,?,?)", (message_id, mailbox, now()))
+
+    def meta_get(self, key: str, default=None):
+        with self.conn() as c:
+            row = c.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
+            return row["value"] if row else default
+
+    def meta_set(self, key: str, value) -> None:
+        with self.conn() as c:
+            c.execute("INSERT OR REPLACE INTO meta VALUES (?,?)", (key, None if value is None else str(value)))
+
     # ---------- Ausgaben ----------
     def add_edition(self, movie_id: int, data: dict) -> int:
         with self.conn() as c:
@@ -288,7 +385,8 @@ class Database:
                 "physical": one("SELECT COUNT(DISTINCT movie_id) FROM editions WHERE source IN ('uhd','bluray','dvd')"),
                 "uhd": one("SELECT COUNT(DISTINCT movie_id) FROM editions WHERE video='4K' AND kind!='leihe'"),
                 "unwatched": one(f"SELECT COUNT(*) FROM movies WHERE watched=0 AND id IN ({owned})"),
-                "pending": one("SELECT COUNT(*) FROM editions WHERE kind='offen'"),
+                "pending": one("SELECT COUNT(*) FROM imports WHERE status='pending'")
+                           + one("SELECT COUNT(*) FROM editions WHERE kind='offen'"),
                 "value": round(one("SELECT COALESCE(SUM(price),0) FROM editions WHERE kind!='leihe'"), 2),
                 "latest_title": latest["title"] if latest else None,
                 "latest_source": SOURCES.get(latest["source"]) if latest else None,
