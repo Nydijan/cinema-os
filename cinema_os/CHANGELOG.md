@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1
+
+- Regalfoto: „Kamera öffnen“ nimmt Fotos direkt in Cinema OS auf (funktioniert auch in der Home-Assistant-App, die keine Dateiauswahl öffnet).
+- In der Home-Assistant-App: Hinweis und Knopf „In Safari öffnen“ bei Uploads.
+
 ## 0.6.0
 
 - Neu: Serien. Suche, Hinzufügen und Neu-Zuordnen finden Filme und Serien (auch Miniserien wie „Dune – Der Wüstenplanet“). Versionen haben eine Staffel (z. B. 2, 1–3, komplett).

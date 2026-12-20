@@ -11,11 +11,25 @@
 
   <div class="panel">
     <h2>Regalfoto</h2>
-    <form method="post" action="{{ base }}/import/foto" enctype="multipart/form-data" class="upload"
-          onsubmit="const b=this.querySelector('button');b.disabled=true;b.textContent='Wird gelesen … (bis 1 Min.)'">
-      <input type="file" name="files" accept="image/*" multiple required>
-      <button class="btn gold">Titel lesen</button>
-    </form>
+    <div class="cam" id="cam" hidden>
+      <video id="camv" playsinline muted></video>
+      <div class="cam-bar">
+        <button class="btn gold" type="button" id="snap">Aufnehmen</button>
+        <button class="btn" type="button" id="camclose">Fertig</button>
+      </div>
+    </div>
+    <div class="shots" id="shots"></div>
+    <div class="upload">
+      <button class="btn gold" type="button" id="camopen">Kamera öffnen</button>
+      <form method="post" action="{{ base }}/import/foto" enctype="multipart/form-data" id="photoform" class="upload" style="flex:1">
+        <input type="file" name="files" accept="image/*" multiple>
+        <button class="btn" id="readbtn">Titel lesen</button>
+      </form>
+    </div>
+    <div class="notice" id="appnote" hidden style="margin-top:12px">
+      Die Home-Assistant-App öffnet keine Dateiauswahl. Nimm das Foto mit „Kamera öffnen“ auf – oder öffne Cinema OS in Safari.
+      <a class="btn sm" id="safari" target="_blank" rel="noopener" href="#" style="margin-left:6px">In Safari öffnen</a>
+    </div>
     <p class="small muted">Rücken gerade und scharf, eine Regalreihe pro Foto, bis zu 6 Fotos auf einmal. Ausgelesen wird über die
       KI-Aufgabe in Home Assistant (Setup → Wiedergabe → Erfassung). Das Foto wird danach gelöscht.</p>
   </div>
@@ -35,6 +49,52 @@
   </div>
 </div>
 <script>
+(function () {
+  const shots = [], box = document.getElementById("shots"), cam = document.getElementById("cam"), v = document.getElementById("camv");
+  const form = document.getElementById("photoform"), read = document.getElementById("readbtn");
+  let stream = null;
+  if (/Home Assistant|HomeAssistant/i.test(navigator.userAgent)) {
+    document.getElementById("appnote").hidden = false;
+    try { document.getElementById("safari").href = window.top.location.href; } catch (e) { document.getElementById("safari").href = location.href; }
+  }
+  function busy() { read.disabled = true; read.textContent = "Wird gelesen … (bis 1 Min.)"; }
+  async function open() {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 3840 }, height: { ideal: 2160 } } });
+      v.srcObject = stream; await v.play(); cam.hidden = false; cam.scrollIntoView({ behavior: "smooth" });
+    } catch (e) {
+      alert("Kamera nicht verfügbar (" + (e.name || e) + "). Bitte „In Safari öffnen“ nutzen.");
+      document.getElementById("appnote").hidden = false;
+    }
+  }
+  function close() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; cam.hidden = true; }
+  document.getElementById("camopen").onclick = () => (window.isSecureContext && navigator.mediaDevices) ? open()
+    : alert("Die Kamera braucht eine HTTPS-Verbindung.");
+  document.getElementById("camclose").onclick = close;
+  document.getElementById("snap").onclick = () => {
+    if (shots.length >= 6) { alert("Höchstens 6 Fotos auf einmal."); return; }
+    const c = document.createElement("canvas"); c.width = v.videoWidth; c.height = v.videoHeight;
+    c.getContext("2d").drawImage(v, 0, 0);
+    c.toBlob(b => {
+      shots.push(b);
+      const img = document.createElement("img"); img.src = URL.createObjectURL(b); box.appendChild(img);
+      read.classList.add("gold");
+    }, "image/jpeg", 0.88);
+  };
+  form.addEventListener("submit", async (e) => {
+    const picked = form.querySelector("input[type=file]").files.length;
+    if (!shots.length && !picked) { e.preventDefault(); alert("Erst ein Foto aufnehmen oder auswählen."); return; }
+    if (!shots.length) { busy(); return; }                 // normale Dateiauswahl → normal absenden
+    e.preventDefault(); close(); busy();
+    const fd = new FormData(form);
+    shots.forEach((b, i) => fd.append("files", b, "regal_" + (i + 1) + ".jpg"));
+    try {
+      const r = await fetch(form.action, { method: "POST", body: fd, credentials: "same-origin" });
+      const html = await r.text();
+      document.open(); document.write(html); document.close();
+    } catch (err) { alert("Hochladen fehlgeschlagen: " + err); read.disabled = false; read.textContent = "Titel lesen"; }
+  });
+})();
 document.querySelectorAll(".fmt input[type=radio]").forEach(r => r.addEventListener("change", () =>
   r.closest(".fmt").querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c.contains(r) ))));
 </script>

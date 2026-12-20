@@ -337,3 +337,11 @@ input[type=file] { max-width: 100%; min-width: 0; box-sizing: border-box; }
 .rate b { font-weight: 700; margin-right: 4px; }
 .rate.imdb b { color: #f5c518; } .rate.rt b { color: #fa6b5c; } .rate.mc b { color: #66cc33; }
 .info .eyebrow { margin-bottom: 6px; }
+
+/* Kamera für Regalfotos */
+.cam { position: relative; margin: 10px 0 14px; border-radius: 14px; overflow: hidden; background: #000; }
+.cam video { width: 100%; max-height: 60vh; object-fit: contain; display: block; }
+.cam-bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; justify-content: center;
+           padding: 14px; background: linear-gradient(transparent, rgba(0,0,0,.75)); }
+.shots { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 12px; }
+.shots img { width: 96px; height: 64px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
