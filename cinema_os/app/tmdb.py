@@ -7,7 +7,17 @@ API = "https://api.themoviedb.org/3"
 IMG = "https://image.tmdb.org/t/p"
 
 
+IMG_PATH_RE = re.compile(r"/[A-Za-z0-9_-]{1,64}\.(?:jpg|jpeg|png|webp|svg)")
+TITLE_MAX = 300           # Store-Titel länger als das sind kein echter Film, sondern Müll oder ein Angriff
+
+
+def safe_img_path(path: str | None) -> str | None:
+    """Nur echte TMDB-Bildpfade ('/abc123.jpg') durchlassen – sie landen in style="url('…')"."""
+    return path if isinstance(path, str) and IMG_PATH_RE.fullmatch(path) else None
+
+
 def poster_url(path: str | None, size: str = "w342") -> str | None:
+    path = safe_img_path(path)
     return f"{IMG}/{size}{path}" if path else None
 
 
@@ -15,13 +25,18 @@ EDITION_WORDS = (r"Limited|Collector'?s|Special|Deluxe|Ultimate|Anniversary|Exte
                  r"Steel\s*book|Edition|Remastered|Director'?s\s*Cut|Kinofassung|Digibook|Digipak|Exklusiv|exclusive")
 
 
+PAREN_EXTRA = re.compile(r"\d{4}|4K|UHD|Blu-?ray|DVD|OmU|OV|dt\.|Edition|Steelbook|Mediabook|Cut|Fassung|Version|"
+                         r"Extended|Uncut|Unrated|Remaster|Kinofassung|Langfassung", re.I)
+
+
 def clean_title(title: str) -> str:
     """Entfernt Store- und Ausgabe-Zusätze: '[Blu-ray]', '(4K UHD)', '(2026)', 'Limited Steelbook Edition', '- The Movie -'."""
-    t = re.sub(r"\[[^\]]*\]", "", title)
-    t = re.sub(r"\((?:[^)]*(?:\d{4}|4K|UHD|Blu-?ray|DVD|OmU|OV|dt\.|Edition|Steelbook|Mediabook|Cut|Fassung|Version|"
-               r"Extended|Uncut|Unrated|Remaster|Kinofassung|Langfassung)[^)]*)\)", "", t, flags=re.I)
+    # Länge begrenzen und nur Klammern ohne innere Klammern prüfen: verschachtelte, unbeschränkte
+    # Quantoren liefen bei langen Titeln ohne schließende Klammer kubisch (Event-Loop blockiert).
+    t = re.sub(r"\[[^\[\]]{0,200}\]", "", (title or "")[:TITLE_MAX])
+    t = re.sub(r"\(([^()]{0,200})\)", lambda m: "" if PAREN_EXTRA.search(m.group(1)) else m.group(0), t)
     t = re.sub(rf"\b(?:{EDITION_WORDS})\b\.?", "", t, flags=re.I)
-    t = re.sub(r"\(\s*(?:Cut|Fassung|Version)?\s*\)", "", t, flags=re.I)        # Reste wie "( Cut)"
+    t = re.sub(r"\([ \t]{0,20}(?:Cut|Fassung|Version)?[ \t]{0,20}\)", "", t, flags=re.I)  # Reste wie "( Cut)"
     t = re.sub(r"\s*[-–:]\s*(?:The Movie|Der Film|Film)\s*[-–]?\s*$", "", t.strip(), flags=re.I)
     return re.sub(r"\s+", " ", t).strip(" -–:,")
 

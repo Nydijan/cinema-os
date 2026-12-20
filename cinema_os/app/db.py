@@ -1,5 +1,6 @@
 """SQLite-Datenbank: ein Film hat beliebig viele Ausgaben (Kauf, Leihe, Disc)."""
 import json
+import re
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -97,6 +98,12 @@ CREATE TABLE IF NOT EXISTS movie_tags (
 
 DEFAULT_TAGS = [("Alltime Favorite", "#e8b04a", 1), ("Guilty Pleasure", "#e0609a", 0)]
 TAG_COLORS = ["#e8b04a", "#e0609a", "#39b8e6", "#8a7cf0", "#5cc98a", "#e8734a", "#c9ccd4"]
+COLOR_RE = re.compile(r"#[0-9a-fA-F]{6}")
+
+
+def safe_color(color: str | None) -> str | None:
+    """Nur #rrggbb – die Farbe landet ungequotet in style="--tag: …"."""
+    return color if isinstance(color, str) and COLOR_RE.fullmatch(color) else None
 
 SOURCES = {
     "apple": "Apple TV",
@@ -258,9 +265,12 @@ class Database:
     # ---------- Kategorien ----------
     def tags(self) -> list[dict]:
         with self.conn() as c:
-            return [dict(r) for r in c.execute(
+            rows = [dict(r) for r in c.execute(
                 """SELECT t.*, (SELECT COUNT(*) FROM movie_tags mt WHERE mt.tag_id=t.id) AS count
                    FROM tags t ORDER BY t.position, t.name""")]
+        for r in rows:                                   # auch schon gespeicherte, ungültige Farben entschärfen
+            r["color"] = safe_color(r.get("color")) or TAG_COLORS[0]
+        return rows
 
     def add_tag(self, name: str, color: str | None = None, on_home: bool = False) -> int | None:
         name = name.strip()[:40]
@@ -268,7 +278,7 @@ class Database:
             return None
         with self.conn() as c:
             n = c.execute("SELECT COUNT(*), COALESCE(MAX(position),0) FROM tags").fetchone()
-            color = color or TAG_COLORS[n[0] % len(TAG_COLORS)]
+            color = safe_color(color) or TAG_COLORS[n[0] % len(TAG_COLORS)]
             try:
                 return c.execute("INSERT INTO tags (name, color, on_home, position) VALUES (?,?,?,?)",
                                  (name, color, int(on_home), n[1] + 1)).lastrowid
@@ -276,6 +286,7 @@ class Database:
                 return c.execute("SELECT id FROM tags WHERE name=?", (name,)).fetchone()[0]
 
     def update_tag(self, tag_id: int, name: str, color: str, on_home: bool) -> None:
+        color = safe_color(color) or TAG_COLORS[0]
         with self.conn() as c:
             try:
                 c.execute("UPDATE tags SET name=?, color=?, on_home=? WHERE id=?",

@@ -4,13 +4,20 @@ Jede Funktion liefert eine Liste von Positionen (dict) mit:
 provider, order_id, purchase_date, title, kind ('kauf'|'leihe'|'offen'), media ('movie'|'tv'),
 price, store_id, artwork, raw_title
 """
+import bisect
 import email
 import html
 import re
 import urllib.parse
 from email import policy
 from email.message import EmailMessage
-from email.utils import parsedate_to_datetime
+from email.utils import getaddresses, parsedate_to_datetime
+
+from .tmdb import TITLE_MAX
+
+MAX_MAIL_BYTES = 1_000_000      # echte Belege sind deutlich kleiner; größere Mails werden nicht gelesen
+MAX_PART_CHARS = 600_000
+ARTWORK_RE = re.compile(r"https://[a-z0-9.-]+\.mzstatic\.com/[^\s\"'<>]{1,500}")
 
 
 def money(s: str | None) -> float | None:
@@ -30,7 +37,16 @@ def _text(s: str) -> str:
 
 def _body(msg: EmailMessage, kind: str) -> str:
     part = msg.get_body(preferencelist=(kind,))
-    return part.get_content() if part else ""
+    if not part:
+        return ""
+    try:
+        return part.get_content()[:MAX_PART_CHARS]
+    except (LookupError, UnicodeError, ValueError):     # unbekannter Zeichensatz o. Ä.: Teil überspringen
+        return ""
+
+
+def _title(s: str) -> str:
+    return s[:TITLE_MAX].strip()
 
 
 def mail_date(msg: EmailMessage) -> str | None:
@@ -40,6 +56,30 @@ def mail_date(msg: EmailMessage) -> str | None:
         return None
 
 
+def _after(text: str, label: str, pattern: str, window: int = 2000):
+    """Muster nur in einem begrenzten Fenster hinter der Beschriftung suchen (kein quadratisches .*?)."""
+    i = text.find(label)
+    return re.search(pattern, text[i + len(label):i + len(label) + window]) if i >= 0 else None
+
+
+ROW_START = '<tr style="max-height:114px;">'
+ROW_END = re.compile(r"</table>\s{0,200}</td>\s{0,200}</tr>")
+
+
+def _apple_rows(desk: str) -> list[str]:
+    """Inhalt jeder Zeile bis zum nächsten Zeilenende – linear statt '(.*?)</table>' je Zeilenanfang."""
+    ends = [(m.start(), m.end()) for m in ROW_END.finditer(desk)]
+    rows, pos = [], 0
+    while (i := desk.find(ROW_START, pos)) >= 0:
+        start = i + len(ROW_START)
+        k = bisect.bisect_left(ends, (start, 0))
+        if k == len(ends):
+            break
+        rows.append(desk[start:ends[k][0]])
+        pos = ends[k][1]
+    return rows
+
+
 # ---------------- Apple ----------------
 APPLE_VIDEO = {"Film": ("movie", "kauf"), "Leihfilm": ("movie", "leihe")}
 
@@ -47,11 +87,11 @@ APPLE_VIDEO = {"Film": ("movie", "kauf"), "Leihfilm": ("movie", "leihe")}
 def parse_apple(msg: EmailMessage) -> list[dict]:
     h = _body(msg, "html")
     desk = h.split('<div class="aapl-mobile-div"')[0]      # nur Desktop-Block, der mobile wiederholt alles
-    order = re.search(r"BESTELLNR\..*?>([A-Z0-9]{8,12})<", desk, re.S)
-    date = re.search(r"RECHNUNGSDATUM.*?(\d{2}\.\d{2}\.\d{4})", desk, re.S)
+    order = _after(desk, "BESTELLNR.", r">([A-Z0-9]{8,12})<")
+    date = _after(desk, "RECHNUNGSDATUM", r"(\d{2}\.\d{2}\.\d{4})")
     purchase_date = "-".join(reversed(date.group(1).split("."))) if date else mail_date(msg)
     items = []
-    for row in re.findall(r'<tr style="max-height:114px;">(.*?)</table>\s*</td>\s*</tr>', desk, re.S):
+    for row in _apple_rows(desk):
         def g(cls):
             m = re.search(rf'class="{cls}"[^>]*>(.*?)</span>', row, re.S)
             return _text(m.group(1)) if m else ""
@@ -63,15 +103,16 @@ def parse_apple(msg: EmailMessage) -> list[dict]:
         else:
             continue                                          # Apps, Musik, Abos, iCloud …
         adam = re.search(r"reportAProblem\?a=(\d+)", row)
-        img = re.search(r'<img src="([^"]+mzstatic[^"]+)"', row)
+        img = re.search(r'<img src="([^"]{1,600})"', row)
+        img_url = img.group(1) if img and ARTWORK_RE.fullmatch(img.group(1)) else None
         price = re.search(r'price-cell.*?white-space:nowrap;">([^<]+)<', row, re.S)
-        title = g("title")
+        title = _title(g("title"))
         items.append({
             "provider": "apple", "order_id": order.group(1) if order else None,
             "purchase_date": purchase_date, "title": title, "raw_title": title,
             "kind": kind, "media": media, "price": money(price.group(1) if price else None),
             "store_id": adam.group(1) if adam else None,
-            "artwork": img.group(1).replace("128x128bb", "600x900bb") if img else None,
+            "artwork": img_url.replace("128x128bb", "600x900bb") if img_url else None,
             "genre_store": g("artist") or None,
         })
     return items
@@ -85,13 +126,14 @@ def parse_amazon_video(msg: EmailMessage) -> list[dict]:
     total = re.search(r"Gesamtbetrag für diese Bestellung:\s*EUR\s*([\d.,]+)", t)
     seg = next((x for x in re.split(r"\.{20,}", t) if "Verkauft von" in x), "")
     lines = [l for l in (re.sub(r"</?br>", "", l).strip() for l in seg.splitlines()) if l]
-    titles = [lines[i - 1] for i, l in enumerate(lines) if l == "Prime Video" and i > 0]
-    asins = []
-    for u in re.findall(r'href="([^"]+)"', h):
+    titles = [_title(lines[i - 1]) for i, l in enumerate(lines) if l == "Prime Video" and i > 0]
+    asins, seen = [], set()
+    for u in re.findall(r'href="([^"]{1,2000})"', h):
         u = html.unescape(u)
         real = urllib.parse.parse_qs(urllib.parse.urlparse(u).query).get("U", [u])[0]
-        m = re.search(r"/dp/(B0[0-9A-Z]{8})/ref=[^\"]*TE_M1DP", real)
-        if m and m.group(1) not in asins:
+        m = re.search(r"/dp/(B0[0-9A-Z]{8})/ref=[^\"]{0,300}?TE_M1DP", real)
+        if m and m.group(1) not in seen:
+            seen.add(m.group(1))
             asins.append(m.group(1))
     return [{
         "provider": "amazon", "order_id": order.group(1) if order else None,
@@ -113,7 +155,7 @@ TV_HINT = r"Staffel|Season|Series\b|Serie\b|Komplettbox|Die komplette|Complete C
 
 def disc_format(title: str) -> dict | None:
     """Erkennt Disc-Format, Steelbook und Serie am Artikelnamen. None = kein Film/keine Serie."""
-    tags = " ".join(re.findall(r"\[([^\]]+)\]", title))   # Amazon: Format steht in [eckigen Klammern]
+    tags = " ".join(re.findall(r"\[([^\[\]]{1,100})\]", title))   # Amazon: Format steht in [eckigen Klammern]
     for pattern, source, video in FORMATS:
         if tags and re.search(pattern, tags, re.I):
             return {"source": source, "video": video,
@@ -122,17 +164,33 @@ def disc_format(title: str) -> dict | None:
     return None
 
 
+def _amazon_rows(t: str) -> list[tuple[str, str, str]]:
+    """Positionen '* Titel' / 'Menge: n' / 'x,yy EUR' zeilenweise lesen (das alte Muster lief kubisch)."""
+    lines = [l.strip() for l in t.splitlines()]
+    rows = []
+    for i, line in enumerate(lines[:-2]):
+        if not line.startswith("*"):
+            continue
+        qty = re.fullmatch(r"Menge:[ \t]{0,20}(\d{1,4})", lines[i + 1])
+        price = re.match(r"([\d.,]{1,20})[ \t]{0,20}EUR", lines[i + 2])
+        title = line[1:].strip()
+        if title and qty and price:
+            rows.append((_title(title), qty.group(1), price.group(1)))
+    return rows
+
+
 def parse_amazon_order(msg: EmailMessage) -> list[dict]:
     t = _body(msg, "plain")
     h = _body(msg, "html")
     order = re.search(r"Bestellnr\.?\s*\W*\s*(\d{3}-\d{7}-\d{7})", t) or re.search(r"(\d{3}-\d{7}-\d{7})", t)
-    asins = []
-    for u in re.findall(r'href="([^"]+)"', h):
+    asins, seen = [], set()
+    for u in re.findall(r'href="([^"]{1,2000})"', h):
         u = urllib.parse.unquote(html.unescape(u))
         m = re.search(r"/dp/([A-Z0-9]{10})", u)
-        if m and m.group(1) not in asins:
+        if m and m.group(1) not in seen:
+            seen.add(m.group(1))
             asins.append(m.group(1))
-    rows = re.findall(r"^\*\s*(.+?)\s*\n\s*Menge:\s*(\d+)\s*\n\s*([\d.,]+)\s*EUR", t, re.M)
+    rows = _amazon_rows(t)
     items = []
     for i, (title, qty, price) in enumerate(rows):
         fmt = disc_format(title)
@@ -149,14 +207,40 @@ def parse_amazon_order(msg: EmailMessage) -> list[dict]:
 
 
 # ---------------- Einstieg ----------------
+AMAZON_DOMAINS = ("amazon.de", "amazon.com", "amazon.at")
+
+
+def sender(msg: EmailMessage) -> tuple[str, str]:
+    """(Lokalteil, Domain) der echten Absenderadresse – der Anzeigename zählt nicht."""
+    addrs = getaddresses([str(msg["from"] or "")])
+    if len(addrs) != 1 or "@" not in addrs[0][1]:
+        return "", ""
+    local, _, domain = addrs[0][1].strip().lower().rpartition("@")
+    return local, domain.rstrip(".")
+
+
+def from_domain(domain: str, *bases: str) -> bool:
+    return any(domain == b or domain.endswith("." + b) for b in bases)
+
+
+def auth_failed(msg: EmailMessage) -> bool:
+    """Der eigene Mailserver hat DMARC ausdrücklich als fehlgeschlagen markiert (gefälschter Absender)."""
+    results = " ".join(str(v) for v in (msg.get_all("authentication-results") or [])).lower()
+    return bool(re.search(r"\bdmarc=(?:fail|permerror)\b", results))
+
+
 def detect(msg: EmailMessage) -> str | None:
-    frm = (msg["from"] or "").lower()
+    local, domain = sender(msg)
+    if not domain or auth_failed(msg):
+        return None
     subj = (msg["subject"] or "").lower()
-    if "apple.com" in frm and ("rechnung" in subj or "receipt" in subj or "beleg" in subj):
+    if from_domain(domain, "apple.com") and ("rechnung" in subj or "receipt" in subj or "beleg" in subj):
         return "apple"
-    if "primevideo.com" in frm or ("amazon" in frm and "prime video" in _body(msg, "plain")[:4000].lower()):
+    if from_domain(domain, "primevideo.com") or (
+            from_domain(domain, *AMAZON_DOMAINS) and "prime video" in _body(msg, "plain")[:4000].lower()):
         return "amazon_video"
-    if "amazon" in frm and ("bestellbestaetigung" in frm or "auto-confirm" in frm or subj.startswith("bestellt:")):
+    if from_domain(domain, *AMAZON_DOMAINS) and (
+            local in ("bestellbestaetigung", "auto-confirm") or subj.startswith("bestellt:")):
         return "amazon_order"
     return None
 
@@ -165,14 +249,16 @@ def parse_message(raw: bytes) -> tuple[str | None, list[dict]]:
     """Gibt (Message-ID, Positionen) zurück. Unbekannte Mails liefern eine leere Liste."""
     msg = email.message_from_bytes(raw, policy=policy.default)
     mid = (msg["message-id"] or "").strip() or None
-    kind = detect(msg)
+    if len(raw) > MAX_MAIL_BYTES:
+        return mid, []
     try:
+        kind = detect(msg)
         if kind == "apple":
             return mid, parse_apple(msg)
         if kind == "amazon_video":
             return mid, parse_amazon_video(msg)
         if kind == "amazon_order":
             return mid, parse_amazon_order(msg)
-    except (AttributeError, IndexError, ValueError):
+    except (AttributeError, IndexError, LookupError, UnicodeError, ValueError):
         return mid, []
     return mid, []

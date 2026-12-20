@@ -2,6 +2,7 @@
 import asyncio
 import json
 import logging
+import os
 import random
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -52,8 +53,25 @@ async def lifespan(_app):
     mqtt.stop()
 
 
-app = FastAPI(title="Cinema OS", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None)
+app = FastAPI(title="Cinema OS", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None,
+              openapi_url=None)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+
+# Nur der Ingress-Proxy des Supervisors darf die App erreichen. Andere Add-ons im hassio-Netz kämen
+# sonst ohne Anmeldung an alle Routen. Für lokale Entwicklung: CINEMA_ALLOWED_PEERS="127.0.0.1".
+INGRESS_PEERS = {p.strip() for p in os.environ.get("CINEMA_ALLOWED_PEERS", "172.30.32.2").split(",") if p.strip()}
+UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+@app.middleware("http")
+async def ingress_only(request: Request, call_next):
+    peer = request.scope.get("client")
+    if not peer or peer[0] not in INGRESS_PEERS:
+        return Response("Nur über Home Assistant erreichbar.", status_code=403)
+    # CSRF-Schutz: Browser melden bei Formularen von fremden Seiten Sec-Fetch-Site: cross-site.
+    if request.method in UNSAFE_METHODS and request.headers.get("sec-fetch-site", "").lower() == "cross-site":
+        return Response("Anfrage von fremder Seite abgelehnt.", status_code=403)
+    return await call_next(request)
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals.update(SOURCES=SOURCES, KINDS=KINDS, version=__version__, poster=poster_url)
 templates.env.filters["euro"] = lambda v: f"{v:,.2f} €".replace(",", "X").replace(".", ",").replace("X", ".") \

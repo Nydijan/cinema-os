@@ -10,4 +10,5 @@ COPY app ./app
 ENV PYTHONUNBUFFERED=1 \
     CINEMA_DATA=/data
 EXPOSE 8099
-CMD ["python3", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8099", "--proxy-headers", "--forwarded-allow-ips", "*"]
+# Keine Proxy-Header übernehmen: die App prüft die echte Gegenstelle (nur der Ingress-Proxy 172.30.32.2).
+CMD ["python3", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8099", "--no-proxy-headers"]

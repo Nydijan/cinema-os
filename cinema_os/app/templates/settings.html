@@ -33,7 +33,8 @@
         <span class="muted small">{{ t.count }} {{ 'Film' if t.count == 1 else 'Filme' }}</span>
         <button class="btn sm">Speichern</button>
         <button class="btn sm danger" formaction="{{ base }}/kategorien/{{ t.id }}/loeschen"
-                onclick="return confirm('Kategorie „{{ t.name }}“ löschen? Die Filme bleiben erhalten.')">Löschen</button>
+                data-confirm="Kategorie „{{ t.name }}“ löschen? Die Filme bleiben erhalten."
+                onclick="return confirm(this.dataset.confirm)">Löschen</button>
       </form>
       {% endfor %}
       <form method="post" action="{{ base }}/kategorien" class="tag-row new">
