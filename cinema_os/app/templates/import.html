@@ -67,7 +67,10 @@
         {% elif i.note %}<div class="match muted">{{ i.note }}</div>{% endif %}
       </div>
       <div class="qact">
-        {% if i.media != 'tv' %}
+        {% if i.media != 'tv' and is_box(i.raw_title) %}
+          <form method="post" action="{{ base }}/import/{{ i.id }}/box" style="display:contents">
+            <button class="btn sm gold" name="kind" value="kauf">Box übernehmen &amp; aufteilen</button></form>
+        {% elif i.media != 'tv' %}
           {% if i.tmdb_id %}
             {% if i.kind == 'leihe' %}
               <button class="btn sm" hx-post="{{ base }}/import/{{ i.id }}/uebernehmen" hx-vals='{"kind":"leihe"}' hx-target="#imp{{ i.id }}" hx-swap="outerHTML">Übernehmen</button>

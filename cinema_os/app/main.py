@@ -59,6 +59,8 @@ templates.env.globals.update(SOURCES=SOURCES, KINDS=KINDS, version=__version__, 
 templates.env.filters["euro"] = lambda v: f"{v:,.2f} €".replace(",", "X").replace(".", ",").replace("X", ".") \
     if v is not None else "–"
 templates.env.filters["datum"] = lambda d: ".".join(reversed(d[:10].split("-"))) if d else ""
+from .tmdb import is_box as _is_box
+templates.env.globals["is_box"] = _is_box
 templates.env.filters["fromjson"] = lambda s: json.loads(s) if s else None
 templates.env.filters["zeit"] = lambda d: (__import__("datetime").datetime.fromisoformat(d).astimezone()
                                            .strftime("%d.%m.%Y %H:%M")) if d else "noch nie"
@@ -284,6 +286,68 @@ async def relink_save(request: Request, movie_id: int, tmdb_id: int = Form(...))
     return go(request, f"/film/{target}")
 
 
+@app.get("/film/{movie_id}/aufteilen", response_class=HTMLResponse)
+async def split_page(request: Request, movie_id: int, q: str = "", reihe: int | None = None):
+    movie = db.get_movie(movie_id)
+    if not movie:
+        return go(request, "/sammlung")
+    from .tmdb import box_query
+    q = q or box_query(movie["title"])
+    collections, parts, coll, movies, error = [], [], None, [], None
+    if not tmdb:
+        error = "Kein TMDB-Token hinterlegt."
+    else:
+        try:
+            collections = await tmdb.search_collections(q)
+            if reihe is None and collections:
+                reihe = collections[0]["id"]
+            if reihe:
+                coll = await tmdb.collection(reihe)
+                parts = coll["parts"]
+            movies = await tmdb.search(q)
+        except TMDBError as e:
+            error = str(e)
+    known = {p["tmdb_id"] for p in parts}
+    movies = [r for r in movies if r["tmdb_id"] not in known]
+    return render(request, "split.html", m=movie, q=q, collections=collections, coll=coll, reihe=reihe,
+                  parts=parts, movies=movies, error=error, page="collection")
+
+
+@app.post("/film/{movie_id}/aufteilen")
+async def split_save(request: Request, movie_id: int):
+    movie = db.get_movie(movie_id)
+    form = await request.form()
+    ids = list(dict.fromkeys(int(i) for i in form.getlist("tmdb_id") if str(i).isdigit()))
+    if not movie or not tmdb or not ids:
+        return go(request, f"/film/{movie_id}/aufteilen")
+    box = form.get("box_name") or movie["title"]
+    created = []
+    for tid in ids:
+        try:
+            data = await tmdb.details(tid)
+        except TMDBError:
+            continue
+        new_id = db.add_movie(data)
+        created.append(new_id)
+        for tag_id in movie["tag_ids"]:
+            if tag_id not in db.get_movie(new_id)["tag_ids"]:
+                db.toggle_tag(new_id, tag_id)
+        for e in movie["editions"]:
+            ed = {k: e[k] for k in ("source", "kind", "purchase_date", "order_id", "store_id", "video", "hdr",
+                                    "audio", "cut", "steelbook", "deep_link")}
+            ed["price"] = round(e["price"] / len(ids), 2) if e["price"] is not None else None
+            ed["note"] = f"Teil von „{box}“"
+            db.add_edition(new_id, ed)
+    if created:
+        db.delete_movie(movie_id)
+    changed()
+    if len(created) == 1:
+        return go(request, f"/film/{created[0]}")
+    from urllib.parse import quote
+    from .tmdb import box_query
+    return go(request, "/sammlung?q=" + quote(box_query(box)))
+
+
 # ---------------- Import ----------------
 @app.get("/import", response_class=HTMLResponse)
 async def import_page(request: Request, meldung: str = ""):
@@ -361,6 +425,13 @@ async def import_accept(request: Request, import_id: int, kind: str = Form(""), 
     if request.headers.get("HX-Request"):
         return HTMLResponse("")
     return go(request, f"/film/{movie_id}" if tmdb_id and movie_id else "/import")
+
+
+@app.post("/import/{import_id}/box")
+async def import_box(request: Request, import_id: int, kind: str = Form("kauf")):
+    movie_id = await importer.accept(import_id, kind=kind, manual=True)
+    changed()
+    return go(request, f"/film/{movie_id}/aufteilen" if movie_id else "/import")
 
 
 @app.post("/import/{import_id}/ignorieren")

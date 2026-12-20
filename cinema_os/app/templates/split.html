@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Box aufteilen · Cinema OS{% endblock %}
+{% block content %}
+<div class="wrap">
+  <a class="muted small" href="{{ base }}/film/{{ m.id }}">← Zurück zu „{{ m.title }}“</a>
+  <h1>In Einzelfilme aufteilen</h1>
+  <p class="muted">Jeder gewählte Film bekommt eine eigene Version mit gleicher Quelle und gleichem Kaufdatum.
+    {% if m.editions and m.editions[0].price %}Der Preis wird gleichmäßig verteilt.{% endif %} Der Sammel-Eintrag „{{ m.title }}“ entfällt danach.</p>
+  <form method="get" class="searchbar" style="margin-top:14px">
+    <input name="q" value="{{ q }}" placeholder="Filmreihe oder Titel suchen">
+    <button class="btn">Suchen</button>
+  </form>
+  {% if error %}<div class="notice err" style="margin-top:18px">{{ error }}</div>{% endif %}
+
+  {% if collections|length > 1 %}
+  <div class="chips">
+    {% for c in collections %}<a class="chip {{ 'on' if c.id == reihe }}" href="?q={{ q|urlencode }}&reihe={{ c.id }}">{{ c.name }}</a>{% endfor %}
+  </div>
+  {% endif %}
+
+  <form method="post" class="split">
+    <input type="hidden" name="box_name" value="{{ m.title }}">
+    {% if parts %}
+      <h2>{{ coll.name }}</h2>
+      <div class="pick-grid">
+        {% for p in parts %}
+        <label class="pick">
+          <input type="checkbox" name="tmdb_id" value="{{ p.tmdb_id }}" {{ 'checked' if p.released }}>
+          {% if p.poster %}<img src="{{ p.poster }}" alt="" loading="lazy">{% else %}<div class="ph"></div>{% endif %}
+          <span class="t">{{ p.title }}</span><span class="muted small">{{ p.year or 'noch nicht erschienen' }}</span>
+        </label>
+        {% endfor %}
+      </div>
+    {% elif not error %}
+      <p class="muted" style="margin-top:18px">Keine Filmreihe zu „{{ q }}“ gefunden. Wähle die Filme unten einzeln.</p>
+    {% endif %}
+
+    {% if movies %}
+      <h2 style="margin-top:28px">{{ 'Weitere Filme' if parts else 'Filme' }}</h2>
+      <div class="pick-grid">
+        {% for r in movies %}
+        <label class="pick">
+          <input type="checkbox" name="tmdb_id" value="{{ r.tmdb_id }}">
+          {% if r.poster %}<img src="{{ r.poster }}" alt="" loading="lazy">{% else %}<div class="ph"></div>{% endif %}
+          <span class="t">{{ r.title }}</span><span class="muted small">{{ r.year or '' }}</span>
+        </label>
+        {% endfor %}
+      </div>
+    {% endif %}
+    {% if parts or movies %}
+    <div class="split-bar"><button class="btn gold">Gewählte Filme anlegen</button></div>
+    {% endif %}
+  </form>
+</div>
+{% endblock %}

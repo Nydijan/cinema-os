@@ -11,7 +11,7 @@ from datetime import date, datetime, timezone
 import httpx
 
 from .receipts import parse_message
-from .tmdb import TMDBError, clean_title, cut_in_title, poster_url, year_in_title
+from .tmdb import TMDBError, clean_title, cut_in_title, is_box, poster_url, year_in_title
 
 log = logging.getLogger("cinema_os.import")
 
@@ -86,6 +86,9 @@ class Importer:
         if imp["media"] == "tv":
             self.db.update_import(import_id, note="Serie – wird mit der Serien-Unterstützung übernommen")
             return False
+        if is_box(imp["raw_title"]):
+            self.db.update_import(import_id, note="Box mit mehreren Filmen – übernehmen und dann aufteilen")
+            return False
         year = year_in_title(imp["raw_title"])
         if not year and imp["provider"] == "apple" and imp["store_id"]:
             year = await itunes_year(imp["store_id"])
@@ -110,12 +113,12 @@ class Importer:
         return False
 
     async def accept(self, import_id: int, kind: str | None = None, tmdb_id: int | None = None,
-                     notify: bool = False) -> int | None:
+                     notify: bool = False, manual: bool = False) -> int | None:
         imp = self.db.get_import(import_id)
         if not imp or imp["status"] == "imported":
             return imp and imp["movie_id"]
         tmdb = self.get_tmdb()
-        tmdb_id = tmdb_id or imp["tmdb_id"]
+        tmdb_id = None if manual else (tmdb_id or imp["tmdb_id"])
         data = None
         if tmdb and tmdb_id:
             try:
@@ -123,8 +126,8 @@ class Importer:
             except TMDBError:
                 data = None
         if not data:
-            data = {"tmdb_id": tmdb_id, "title": imp["match_title"] or clean_title(imp["raw_title"]),
-                    "year": imp["match_year"] or year_in_title(imp["raw_title"])}
+            data = {"tmdb_id": tmdb_id, "title": (None if manual else imp["match_title"]) or clean_title(imp["raw_title"]),
+                    "year": (None if manual else imp["match_year"]) or year_in_title(imp["raw_title"])}
         movie_id = self.db.add_movie(data)
         kind = kind if kind in ("kauf", "leihe", "offen") else imp["kind"]
         disc = json.loads(imp["disc"]) if imp.get("disc") else None

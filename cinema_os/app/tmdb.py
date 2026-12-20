@@ -46,6 +46,26 @@ def year_in_title(title: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
+BOX_RE = re.compile(
+    r"\b(?:Box[- ]?Set|Boxset|Film[- ]?Box|Movie[- ]?Collection|Collection|Kollektion|Sammlung|Trilogie|Trilogy|"
+    r"Quadrilogie|Saga|Anthology|Anthologie|Double[- ]?Feature|Doppelpack|Teil(?:e)?\s*\d+\s*[-–&+]\s*\d+|"
+    r"\d+\s*[-–]\s*\d+|\d+er[- ]?(?:Film|Box|Set|Pack|Collection)\S*|\d+\s*Filme)\b", re.I)
+
+
+def is_box(title: str) -> bool:
+    """Sieht der Store-Titel nach einer Box mit mehreren Filmen aus?"""
+    return bool(BOX_RE.search(title or ""))
+
+
+def box_query(title: str) -> str:
+    """Suchbegriff für die Filmreihe: 'Drachenzähmen leicht gemacht - Das 3er Film-Boxset' → 'Drachenzähmen leicht gemacht'."""
+    t = BOX_RE.sub(" ", clean_title(title))
+    tail = re.compile(r"(?:\s|[-–:,&]|\b(?:die|das|der|the|komplette|complete|gesamte|ultimate|spielfilm|film|filme|"
+                      r"\d+(?:th|st|nd|rd|\.)?|teil|teile)\b)+$", re.I)
+    t = tail.sub("", t.strip())
+    return re.sub(r"\s+", " ", t).strip(" -–:,") or clean_title(title)
+
+
 class TMDBError(Exception):
     pass
 
@@ -90,6 +110,20 @@ class TMDB:
             }
             for r in data.get("results", [])[:12]
         ]
+
+    async def search_collections(self, query: str) -> list[dict]:
+        data = await self._get("/search/collection", query=query, include_adult="false")
+        return [{"id": r["id"], "name": r.get("name") or r.get("original_name"),
+                 "poster": poster_url(r.get("poster_path"), "w185")} for r in data.get("results", [])[:6]]
+
+    async def collection(self, collection_id: int) -> dict:
+        d = await self._get(f"/collection/{collection_id}")
+        parts = [{"tmdb_id": p["id"], "title": p.get("title") or p.get("original_title"),
+                  "year": int(p["release_date"][:4]) if p.get("release_date") else None,
+                  "poster": poster_url(p.get("poster_path"), "w185"), "released": bool(p.get("release_date"))}
+                 for p in d.get("parts", [])]
+        parts.sort(key=lambda p: (p["year"] or 9999))
+        return {"id": d.get("id"), "name": d.get("name"), "parts": parts}
 
     async def details(self, tmdb_id: int) -> dict:
         d = await self._get(f"/movie/{tmdb_id}", append_to_response="credits,videos",

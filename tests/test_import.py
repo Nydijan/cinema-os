@@ -16,8 +16,21 @@ MOVIES = {  # TMDB-Attrappe: Titel → (id, Jahr)
 BY_ID = {v[0]: (k, v[1]) for k, v in MOVIES.items()}
 
 
+DRAGONS = [(10191, "Drachenzähmen leicht gemacht", 2010), (82702, "Drachenzähmen leicht gemacht 2", 2014),
+           (166428, "Drachenzähmen leicht gemacht 3: Die geheime Welt", 2019)]
+for _i, _t, _y in DRAGONS:
+    BY_ID[_i] = (_t, _y)
+
+
 def fake_tmdb(request: httpx.Request) -> httpx.Response:
     p = request.url.path
+    if p.endswith("/search/collection"):
+        q = request.url.params["query"].lower()
+        hits = [{"id": 89137, "name": "Drachenzähmen leicht gemacht Filmreihe", "poster_path": None}] if "drachen" in q else []
+        return httpx.Response(200, json={"results": hits})
+    if p.endswith("/collection/89137"):
+        return httpx.Response(200, json={"id": 89137, "name": "Drachenzähmen leicht gemacht Filmreihe", "parts": [
+            {"id": i, "title": t, "release_date": f"{y}-03-01", "poster_path": None} for i, t, y in reversed(DRAGONS)]})
     if p.endswith("/search/movie"):
         q = request.url.params["query"].lower()
         hits = [{"id": i, "title": t, "original_title": t, "release_date": f"{y}-01-01", "overview": "",
@@ -189,3 +202,55 @@ def test_relink_manual_movie_and_merge(client):
     eds = db.get_movie(lone)["editions"]
     assert {e["source"] for e in eds} == {"amazon", "bluray"}
     assert [e["cut"] for e in eds if e["source"] == "amazon"] == ["Extended Cut"]
+
+
+def test_box_detection_and_query():
+    from app.tmdb import box_query, is_box
+    assert is_box("Drachenzähmen leicht gemacht - Das 3er Film-Boxset")
+    assert box_query("Drachenzähmen leicht gemacht - Das 3er Film-Boxset") == "Drachenzähmen leicht gemacht"
+    assert box_query("Zurück In Die Zukunft - 25th Anniversary Trilogie [blu-ray]") == "Zurück In Die Zukunft"
+    assert box_query("Die Hard 1-5 Collection") == "Die Hard"
+    for single in ["Steve Jobs [dt./OV]", "2001: Odyssee im Weltraum", "Blade Runner 2049", "Ocean's Eleven"]:
+        assert not is_box(single), single
+
+
+def test_split_box_into_movies(client):
+    db = client.main.db
+    box = db.add_movie({"title": "Drachenzähmen leicht gemacht - Das 3er Film-Boxset"})
+    db.add_edition(box, {"source": "amazon", "kind": "kauf", "price": 9.99, "purchase_date": "2025-06-13"})
+    fav = next(t["id"] for t in db.tags() if t["on_home"]); db.toggle_tag(box, fav)
+    page = client.get(f"/film/{box}")
+    assert "In Einzelfilme aufteilen" in page.text
+    page = client.get(f"/film/{box}/aufteilen")
+    assert page.text.count('name="tmdb_id"') >= 3 and "Drachenzähmen leicht gemacht 3" in page.text
+    assert page.text.index("leicht gemacht 2") < page.text.index("leicht gemacht 3")   # nach Jahr sortiert
+    r = client.post(f"/film/{box}/aufteilen", data={"tmdb_id": [i for i, _, _ in DRAGONS],
+                                                     "box_name": "Drachenzähmen leicht gemacht - Das 3er Film-Boxset"})
+    assert r.status_code == 200
+    assert db.get_movie(box) is None
+    movies = db.list_movies()
+    assert len(movies) == 3
+    prices = []
+    for m in movies:
+        full = db.get_movie(m["id"])
+        ed = full["editions"][0]
+        prices.append(ed["price"])
+        assert ed["source"] == "amazon" and ed["purchase_date"] == "2025-06-13" and "Teil von" in ed["note"]
+        assert fav in full["tag_ids"]
+    assert prices == [3.33, 3.33, 3.33]
+
+
+def test_box_in_import_queue(client, tmp_path):
+    raw = (FIX / "amazon_order_disc.eml").read_bytes().replace(
+        b"Suzume - The Movie - [Blu-ray]", b"Drachenz=C3=A4hmen - Trilogie [Blu-ray]")
+    from app.receipts import parse_message
+    mid, items = parse_message(raw)
+    assert items and "Trilogie" in items[0]["raw_title"]
+    import asyncio
+    asyncio.run(client.main.importer.ingest(raw.replace(b"Message-ID: <", b"Message-ID: <box-"), "upload"))
+    q = client.main.db.list_imports()
+    assert len(q) == 1 and "Box" in q[0]["note"] and not q[0]["tmdb_id"]
+    page = client.get("/import")
+    assert "Box übernehmen" in page.text
+    r = client.post(f"/import/{q[0]['id']}/box", data={"kind": "kauf"}, follow_redirects=False)
+    assert r.headers["location"].endswith("/aufteilen")
