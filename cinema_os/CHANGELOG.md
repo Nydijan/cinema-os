@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+- Abspielen findet Links jetzt auch für Filme ohne Beleg: über JustWatch (Treffer per TMDB-ID, Apple TV und Prime Video), den Apple-Katalog und die iTunes-Suche. Gefundene Links werden gespeichert.
+- Setup → Wiedergabe: „Link-Suche testen“ zeigt, welche Quelle einen Film findet.
+- Notlösung: Feld „Abspiel-Link“ unter „Bearbeiten“ (geteilte Apple-TV- oder Prime-Links werden umgewandelt).
+
 ## 0.5.0
 
 - Neu: Abspielen. Startet den Film über Home Assistant auf dem Apple TV (Fernseher und Receiver per HDMI-CEC), in der Apple-TV-App oder Prime Video; bestätigt die Prime-Profilauswahl. Bei Discs wird der Receiver umgeschaltet. Geräte unter Setup → Wiedergabe.

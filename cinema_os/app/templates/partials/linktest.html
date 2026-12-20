@@ -1,0 +1,12 @@
+{% if q %}
+<div class="linktest">
+  {% if movie %}<div class="small muted">Film aus der Sammlung: <b>{{ movie.title }}</b>{% if movie.year %} ({{ movie.year }}){% endif %}{% if movie.tmdb_id %} · TMDB {{ movie.tmdb_id }}{% endif %}</div>{% endif %}
+  <table>
+    {% for r in report %}
+    <tr><td>{{ r.source }}</td>
+        <td>{% if r.result %}<span class="okc">✓</span> <code>{{ r.result }}</code>{% elif r.error %}<span class="errc">Fehler</span> <span class="small muted">{{ r.error }}</span>{% else %}<span class="muted">nichts gefunden</span>{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+  <div class="small" style="margin-top:8px">{% if found %}<b>Ergebnis:</b> startbar.{% else %}<b>Ergebnis:</b> keine Quelle hat einen Link geliefert.{% endif %}</div>
+</div>
+{% endif %}

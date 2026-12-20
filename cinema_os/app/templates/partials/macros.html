@@ -20,6 +20,9 @@
   <label>Preis<input name="price" inputmode="decimal" placeholder="0,00" value="{{ ('%.2f'|format(e.price)).replace('.', ',') if e.price is not none and e.price is defined else '' }}"></label>
   <label>Kaufdatum<input type="date" name="purchase_date" value="{{ e.purchase_date or '' }}"></label>
   <label class="chk" style="align-self:end"><input type="checkbox" name="steelbook" value="1" {{ 'checked' if e.steelbook }}> Steelbook</label>
+  <label style="grid-column:1/-1">Abspiel-Link <span class="muted small">(nur Apple TV / Prime Video, leer = automatisch suchen)</span>
+    <input name="deep_link" value="{{ e.deep_link or '' }}" inputmode="url" autocomplete="off"
+           placeholder="In der Apple-TV- bzw. Prime-App: Teilen → Link kopieren, hier einfügen"></label>
   <label style="grid-column:1/-1">Notiz<input name="note" value="{{ e.note or '' }}"></label>
   <div style="align-self:end"><button class="btn gold">{{ button }}</button></div>
 </form>

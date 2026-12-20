@@ -63,6 +63,7 @@
         {% if value and value not in options|map('first') %}<option value="{{ value }}" selected>{{ value }}</option>{% endif %}
       </select></label>
     {% endmacro %}
+    <form id="linktest" hx-get="{{ base }}/einstellungen/linktest" hx-target="#lt-result" hx-indicator="#lt-spin"></form>
     <form method="post" action="{{ base }}/einstellungen/wiedergabe" class="form-grid">
       {{ pick("apple_media", "Apple TV (Media Player)", ents.media_player, player.apple_media) }}
       {{ pick("apple_remote", "Apple TV (Fernbedienung)", ents.remote, player.apple_remote) }}
@@ -74,6 +75,17 @@
       {{ pick("scene", "Szene oder Skript beim Start (optional)", ents.scene, player.scene) }}
       <label>Wartezeit nach dem Einschalten (Sek.)<input name="wake_wait" type="number" min="0" max="30" value="{{ player.wake_wait }}"></label>
       <label class="chk"><input type="checkbox" name="prime_select" value="1" {{ 'checked' if player.prime_select }}> Prime-Profilauswahl automatisch bestätigen</label>
+      <div class="sub">Link-Suche testen</div>
+      <div style="grid-column:1/-1">
+        <p class="small muted" style="margin-top:0">Fragt nur die Quellen ab, schaltet nichts ein. Für Filme ohne Beleg (Store-ID).</p>
+        <div class="searchbar">
+          <input name="q" id="lt-q" placeholder="Filmtitel, z. B. Horst Schlämmer sucht das Glück" form="linktest">
+          <select name="quelle" form="linktest"><option value="apple">Apple TV</option><option value="amazon">Prime Video</option></select>
+          <button class="btn" form="linktest">Testen</button>
+        </div>
+        <span id="lt-spin" class="htmx-indicator small muted">sucht …</span>
+        <div id="lt-result"></div>
+      </div>
       <div class="sub">Erfassung</div>
       {{ pick("ai_task", "KI-Aufgabe für Regalfotos", ents.ai_task, ai_task, '– keine –') }}
       <p class="small muted" style="grid-column:1/-1">Barcode-Datenbank: {{ 'EAN-Search (eigener Schlüssel) + UPCitemdb' if ean_key else 'UPCitemdb (frei, ca. 100 Abfragen am Tag). Einen EAN-Search-Schlüssel kannst du optional in der App-Konfiguration eintragen.' }}</p>

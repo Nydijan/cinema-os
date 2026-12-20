@@ -80,29 +80,27 @@ async def suggest(cfg: dict) -> dict:
 
 
 # ---------------- Links ----------------
-async def apple_link(edition: dict, title: str, year: int | None, client: httpx.AsyncClient) -> str | None:
-    store_id = edition.get("store_id")
-    if not store_id:
-        try:
-            r = await client.get("https://itunes.apple.com/search",
-                                 params={"term": title, "entity": "movie", "country": "DE", "limit": 10})
-            results = r.json().get("results", [])
-        except (httpx.HTTPError, ValueError):
-            results = []
-        def score(x):
-            s = 0 if (x.get("trackName") or "").lower() == title.lower() else 1
-            y = int((x.get("releaseDate") or "0")[:4] or 0)
-            return (s, abs(y - year) if year and y else 5)
-        if results:
-            store_id = str(sorted(results, key=score)[0].get("trackId") or "")
-    if not store_id:
-        return None
-    try:
-        r = await client.get(f"https://itunes.apple.com/de/movie/id{store_id}", follow_redirects=False)
-        loc = r.headers.get("location", "")
-    except httpx.HTTPError:
-        return None
-    return loc if "tv.apple.com" in loc and "umc." in loc else None
+from . import linkfinder
+
+
+def normalize_link(text: str) -> str:
+    """Eingefügten Link in einen startbaren umwandeln. Unbekanntes wird verworfen (leer)."""
+    text = (text or "").strip()
+    if not text:
+        return ""
+    if ASIN_RE.match(text.upper()):
+        return f"https://app.primevideo.com/detail?asin={text.upper()}"
+    m = re.match(r"https?://(?:www\.)?([^/?#]+)", text)
+    host = (m.group(1).lower() if m else "")
+    if host == "tv.apple.com" and "umc." in text:
+        return text.split("?")[0].split("#")[0]
+    if host.endswith("amazon.de") or host.endswith("amazon.com") or host.endswith("primevideo.com"):
+        a = re.search(r"(?:asin=|/detail/|/dp/|/gp/product/|/gp/video/detail/)([A-Z0-9]{10})", text, re.I)
+        if a and ASIN_RE.match(a.group(1).upper()):
+            return f"https://app.primevideo.com/detail?asin={a.group(1).upper()}"
+    if host in ("itunes.apple.com", "apps.apple.com") and re.search(r"/id\d+", text):
+        return text.split("?")[0]               # wird beim Abspielen in einen tv.apple.com-Link aufgelöst
+    return ""
 
 
 def prime_link(edition: dict) -> str | None:
@@ -111,19 +109,33 @@ def prime_link(edition: dict) -> str | None:
 
 
 async def resolve(db, movie: dict, edition: dict) -> str | None:
-    if edition.get("deep_link"):
-        return edition["deep_link"]
-    link = None
-    if edition["source"] == "amazon":
-        link = prime_link(edition)
-    elif edition["source"] == "apple":
-        async with httpx.AsyncClient(timeout=10) as client:
-            link = await apple_link(edition, movie.get("original_title") or movie["title"], movie.get("year"), client)
-            if not link and movie.get("original_title") and movie["original_title"] != movie["title"]:
-                link = await apple_link(edition, movie["title"], movie.get("year"), client)
+    """Link zum Abspielen: gespeichert → Store-ID/ASIN aus dem Beleg → Katalogsuche. Funde werden gemerkt."""
+    link = edition.get("deep_link") or ""
+    if link and "itunes.apple.com" not in link:
+        return link
+    store_id = edition.get("store_id") or ""
     if link:
-        db.update_edition(edition["id"], {"deep_link": link})
-    return link
+        sid = re.search(r"/id(\d+)", link)
+        store_id = sid.group(1) if sid else store_id
+    found = None
+    async with httpx.AsyncClient(timeout=10) as client:
+        if edition["source"] == "amazon":
+            found = prime_link(edition) or None
+            if not found:
+                asin = await linkfinder.find("amazon", [movie["title"], movie.get("original_title")],
+                                             movie.get("year"), movie.get("tmdb_id"), client)
+                found = f"https://app.primevideo.com/detail?asin={asin}" if asin else None
+        elif edition["source"] == "apple":
+            try:
+                found = await linkfinder.apple_from_store_id(client, store_id)
+            except httpx.HTTPError as e:
+                log.info("Store-ID %s: %s", store_id, e)
+            if not found:
+                found = await linkfinder.find("apple", [movie["title"], movie.get("original_title")],
+                                              movie.get("year"), movie.get("tmdb_id"), client)
+    if found:
+        db.update_edition(edition["id"], {"deep_link": found})
+    return found
 
 
 # ---------------- Starten ----------------
@@ -163,9 +175,10 @@ async def start(db, movie: dict, edition: dict) -> str:
     link = await resolve(db, movie, edition)
     if not link:
         if edition["source"] == "amazon":
-            raise ha.HAError("Für diese Version fehlt die Prime-ID (ASIN). Unter „Bearbeiten“ den Link "
-                             "https://app.primevideo.com/detail?asin=… eintragen.")
-        raise ha.HAError("Kein Apple-TV-Link gefunden. Unter „Bearbeiten“ den Link von tv.apple.com eintragen.")
+            raise ha.HAError("Für diese Version fehlt der Prime-Link. In Prime Video beim Film „Teilen“ "
+                             "und den Link unter „Bearbeiten“ bei „Abspiel-Link“ einfügen.")
+        raise ha.HAError("Kein Apple-TV-Link gefunden. In der Apple-TV-App beim Film „Teilen → Link kopieren“ "
+                         "und unter „Bearbeiten“ bei „Abspiel-Link“ einfügen.")
     asyncio.create_task(_run(cfg, link, edition["source"] == "amazon"))
     return "Wird gestartet …"
 

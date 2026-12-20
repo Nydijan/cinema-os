@@ -211,7 +211,7 @@ async def add_edition(request: Request, movie_id: int, source: str = Form(...), 
         db.add_edition(movie_id, dict(source=source if source in SOURCES else "other",
                                       kind=kind if kind in KINDS else "kauf", price=_price(price), purchase_date=purchase_date,
                                       video=video, hdr=hdr, audio=audio, cut=cut, steelbook=bool(steelbook),
-                                      deep_link=deep_link.strip(), note=note))
+                                      deep_link=player.normalize_link(deep_link), note=note))
         changed()
     return go(request, f"/film/{movie_id}")
 
@@ -226,7 +226,7 @@ async def update_edition(request: Request, movie_id: int, edition_id: int, sourc
         db.update_edition(edition_id, dict(
             source=source if source in SOURCES else "other", kind=kind if kind in KINDS else "kauf",
             price=_price(price), purchase_date=purchase_date, video=video, hdr=hdr, audio=audio, cut=cut,
-            steelbook=bool(steelbook), deep_link=deep_link.strip(), note=note))
+            steelbook=bool(steelbook), deep_link=player.normalize_link(deep_link), note=note))
         changed()
     return go(request, f"/film/{movie_id}")
 
@@ -336,6 +336,24 @@ async def save_mailbox(request: Request, name: str = Form(""), host: str = Form(
 async def delete_mailbox(request: Request, name: str = Form(...)):
     settings.mailboxes = mailbox_store.remove(name)
     return go(request, "/einstellungen?postfach=entfernt#postfaecher")
+
+
+@app.get("/einstellungen/linktest", response_class=HTMLResponse)
+async def link_test(request: Request, q: str = "", quelle: str = "apple"):
+    import httpx
+    from .linkfinder import find
+    report, found = [], None
+    q = q.strip()[:120]
+    quelle = quelle if quelle in ("apple", "amazon") else "apple"
+    movie = None
+    if q:
+        hits = db.list_movies(q=q, only_owned=False, limit=1)
+        movie = db.get_movie(hits[0]["id"]) if hits else None
+        titles = [movie["title"], movie.get("original_title")] if movie else [q]
+        async with httpx.AsyncClient(timeout=10) as client:
+            found = await find(quelle, titles, movie and movie.get("year"), movie and movie.get("tmdb_id"),
+                               client, report)
+    return render(request, "partials/linktest.html", q=q, quelle=quelle, report=report, found=found, movie=movie)
 
 
 # ---------------- Abspielen ----------------

@@ -190,3 +190,86 @@ def test_best_edition_prefers_streaming():
     assert best_edition(m)["id"] == 2
     m["editions"].append({"id": 4, "source": "apple", "kind": "kauf", "video": "4K"})
     assert best_edition(m)["id"] == 4
+
+
+def test_normalize_link():
+    from app.player import normalize_link as n
+    assert n("https://tv.apple.com/de/movie/horst/umc.cmc.abc123?action=play") == "https://tv.apple.com/de/movie/horst/umc.cmc.abc123"
+    assert n("https://www.amazon.de/gp/video/detail/B0CLY5W6QK/ref=atv_dp") == "https://app.primevideo.com/detail?asin=B0CLY5W6QK"
+    assert n("https://www.primevideo.com/detail/0ABCDEFGH/") == ""          # keine gültige ASIN
+    assert n("b0cly5w6qk") == "https://app.primevideo.com/detail?asin=B0CLY5W6QK"
+    assert n("https://itunes.apple.com/de/movie/x/id1691416888?uo=4") == "https://itunes.apple.com/de/movie/x/id1691416888"
+    assert n("javascript:alert(1)") == "" and n("https://example.com/x") == ""
+
+
+def test_edit_form_saves_link(client, calls):
+    db = client.main.db
+    mid = db.add_movie({"title": "Horst"})
+    eid = db.add_edition(mid, {"source": "apple", "kind": "kauf"})
+    assert 'name="deep_link"' in client.get(f"/film/{mid}").text
+    client.post(f"/film/{mid}/ausgabe/{eid}", data={"source": "apple", "kind": "kauf",
+                "deep_link": "https://tv.apple.com/de/movie/horst/umc.cmc.abc123?x=1"})
+    assert db.get_movie(mid)["editions"][0]["deep_link"] == "https://tv.apple.com/de/movie/horst/umc.cmc.abc123"
+
+
+JW = {"data": {"popularTitles": {"edges": [
+    {"node": {"objectType": "MOVIE", "content": {"title": "Horst Schlämmer sucht das Glück", "originalReleaseYear": 2026,
+                                                 "externalIds": {"tmdbId": "555"}},
+              "offers": [{"monetizationType": "BUY", "package": {"technicalName": "itunes"},
+                          "standardWebURL": "https://tv.apple.com/de/movie/horst-schlammer/umc.cmc.zzz111?at=x"},
+                         {"monetizationType": "BUY", "package": {"technicalName": "amazon"},
+                          "standardWebURL": "https://www.amazon.de/gp/video/detail/B0DEADBEEF/ref=x"}]}}]}}}
+
+
+def fake_sources(fail_jw=False):
+    def handler(request):
+        if request.url.host == "apis.justwatch.com":
+            return httpx.Response(500) if fail_jw else httpx.Response(200, json=JW)
+        if request.url.host == "uts-api.itunes.apple.com":
+            return httpx.Response(200, json={"data": {"canvas": {"shelves": [{"items": [
+                {"id": "umc.cmc.cat222", "type": "Movie", "title": "Horst Schlämmer sucht das Glück",
+                 "url": "https://tv.apple.com/de/movie/horst/umc.cmc.cat222", "releaseDate": 1785000000000}]}]}}})
+        if request.url.path == "/search":
+            return httpx.Response(200, json={"results": []})
+        return httpx.Response(404)
+    return handler
+
+
+def patch_http(monkeypatch, handler):
+    from app import player
+    real = httpx.AsyncClient
+    monkeypatch.setattr(player.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+
+
+def test_manual_apple_film_found_via_justwatch(client, calls, monkeypatch):
+    from app import player
+    patch_http(monkeypatch, fake_sources())
+    db = client.main.db
+    mid = db.add_movie({"title": "Horst Schlämmer sucht das Glück", "year": 2026, "tmdb_id": 555})
+    db.add_edition(mid, {"source": "apple", "kind": "kauf"})
+    db.add_edition(mid, {"source": "amazon", "kind": "kauf"})
+    movie = db.get_movie(mid)
+    apple = next(e for e in movie["editions"] if e["source"] == "apple")
+    amazon = next(e for e in movie["editions"] if e["source"] == "amazon")
+    assert asyncio.run(player.resolve(db, movie, apple)) == "https://tv.apple.com/de/movie/horst-schlammer/umc.cmc.zzz111"
+    assert asyncio.run(player.resolve(db, movie, amazon)) == "https://app.primevideo.com/detail?asin=B0DEADBEEF"
+    assert {e["deep_link"] for e in db.get_movie(mid)["editions"]} == {
+        "https://tv.apple.com/de/movie/horst-schlammer/umc.cmc.zzz111", "https://app.primevideo.com/detail?asin=B0DEADBEEF"}
+
+
+def test_apple_catalog_when_justwatch_down(client, calls, monkeypatch):
+    from app import player
+    patch_http(monkeypatch, fake_sources(fail_jw=True))
+    db = client.main.db
+    mid = db.add_movie({"title": "Horst Schlämmer sucht das Glück", "year": 2026})
+    db.add_edition(mid, {"source": "apple", "kind": "kauf"})
+    movie = db.get_movie(mid)
+    assert asyncio.run(player.resolve(db, movie, movie["editions"][0])) == "https://tv.apple.com/de/movie/horst/umc.cmc.cat222"
+
+
+def test_link_test_page(client, monkeypatch):
+    import app.linkfinder as lf
+    real = httpx.AsyncClient
+    monkeypatch.setattr("httpx.AsyncClient", lambda **kw: real(transport=httpx.MockTransport(fake_sources(fail_jw=True)), **kw))
+    r = client.get("/einstellungen/linktest", params={"q": "Horst Schlämmer sucht das Glück", "quelle": "apple"})
+    assert "JustWatch" in r.text and "Fehler" in r.text and "umc.cmc.cat222" in r.text and "startbar" in r.text

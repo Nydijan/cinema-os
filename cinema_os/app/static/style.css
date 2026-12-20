@@ -310,3 +310,10 @@ details[open] summary { margin-bottom: 14px; }
 textarea { width: 100%; box-sizing: border-box; padding: 12px; border-radius: 10px; background: var(--bg-2); color: var(--text);
            border: 1px solid var(--line); font: inherit; line-height: 1.5; }
 @media (max-width: 760px) { .quick { grid-template-columns: 1fr; } #toast { bottom: 88px; } }
+
+.linktest { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--bg-2); border: 1px solid var(--line); overflow-x: auto; }
+.linktest table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.linktest td { padding: 5px 8px 5px 0; vertical-align: top; border-bottom: 1px solid var(--line); }
+.linktest td:first-child { white-space: nowrap; color: var(--muted); }
+.linktest code { font-size: .78rem; word-break: break-all; }
+.okc { color: #7fdca6; font-weight: 700; } .errc { color: #e7a3a0; font-weight: 700; }
