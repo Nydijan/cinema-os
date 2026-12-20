@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import re
+import ssl
 import unicodedata
 from datetime import date, datetime, timezone
 
@@ -59,12 +60,13 @@ class Importer:
 
     # ---------- Belege verarbeiten ----------
     async def ingest(self, raw: bytes, source: str = "mail", mailbox: str = "") -> dict:
-        mid, items = parse_message(raw)
+        mid, items = await asyncio.to_thread(parse_message, raw)     # CPU-Arbeit nicht im Event-Loop
         if mid and self.db.message_seen(mid):
             return {"skipped": 1, "new": 0, "imported": 0}
         stats = {"skipped": 0, "new": 0, "imported": 0}
         for item in items:
-            if self.db.edition_exists(item["provider"], item.get("order_id"), item.get("store_id")):
+            source_key = item["disc"]["source"] if item.get("disc") else item["provider"]   # Discs: uhd/bluray/dvd
+            if self.db.edition_exists(source_key, item.get("order_id"), item.get("store_id")):
                 continue
             item.update(source=source, message_id=mid, disc=json.dumps(item["disc"]) if item.get("disc") else None)
             iid = self.db.add_import(item)
@@ -146,6 +148,9 @@ class Importer:
         return movie_id
 
     def ignore(self, import_id: int) -> None:
+        imp = self.db.get_import(import_id)
+        if not imp or imp["status"] == "imported":   # Übernommenes nicht nachträglich verwerfen (sonst Doppelung)
+            return
         self.db.update_import(import_id, status="ignored")
         self.on_change()
 
@@ -153,7 +158,8 @@ class Importer:
     def _fetch(self, box: dict, since: str | None) -> list[bytes]:
         """Neue Belege eines Postfachs holen (blockierend, läuft im Thread)."""
         host, port = box["host"], int(box.get("port") or 993)
-        conn = imaplib.IMAP4_SSL(host, port, timeout=30)
+        # Zertifikat und Hostnamen prüfen – ohne Kontext prüft imaplib beides nicht.
+        conn = imaplib.IMAP4_SSL(host, port, timeout=30, ssl_context=ssl.create_default_context())
         try:
             conn.login(box["username"], box["password"])
             folder = box.get("folder") or "INBOX"
@@ -197,13 +203,21 @@ class Importer:
                 try:
                     raws = await asyncio.to_thread(self._fetch, box, self.settings.mail_since)
                     for raw in raws:
-                        r = await self.ingest(raw, "mail", name)
+                        try:
+                            r = await self.ingest(raw, "mail", name)
+                        except Exception as e:  # noqa: BLE001 – eine kaputte Mail darf den Abruf nicht blockieren
+                            log.exception("Postfach %s: Mail nicht lesbar", name)
+                            total["errors"].append(f"{name}: Mail übersprungen ({e.__class__.__name__})")
+                            self._mark_bad(raw, name)
+                            continue
                         total["new"] += r["new"]
                         total["imported"] += r["imported"]
                     log.info("Postfach %s: %d neue Mails, %d Positionen, %d übernommen",
                              name, len(raws), total["new"], total["imported"])
-                except (imaplib.IMAP4.error, OSError, RuntimeError, ValueError) as e:
+                except (imaplib.IMAP4.error, OSError, RuntimeError, ValueError, ssl.SSLError) as e:
                     msg = str(e) or e.__class__.__name__
+                    if isinstance(e, ssl.SSLCertVerificationError):
+                        msg = f"Zertifikat des Mailservers ungültig ({e.verify_message or e})"
                     if "AUTHENTICATIONFAILED" in msg.upper() or "LOGIN" in msg.upper():
                         msg = "Anmeldung fehlgeschlagen. Benutzer, Passwort und IMAP-Freigabe prüfen."
                     total["errors"].append(f"{name}: {msg}")
@@ -212,6 +226,12 @@ class Importer:
             self.db.meta_set("last_sync_error", "; ".join(total["errors"]) or None)
             self.on_change()
             return total
+
+    def _mark_bad(self, raw: bytes, mailbox: str) -> None:
+        """Unlesbare Mail als gesehen merken, damit sie nicht bei jedem Abruf wieder alles anhält."""
+        m = re.search(rb"^message-id:[ \t]*(<[^>\r\n]{1,500}>)", raw[:65536], re.I | re.M)
+        if m:
+            self.db.mark_seen(m.group(1).decode(errors="ignore"), mailbox)
 
     async def loop(self, interval_min: int):
         await asyncio.sleep(20)

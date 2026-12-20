@@ -81,7 +81,8 @@
       {% endif %}
 
       <form method="post" action="{{ base }}/film/{{ m.id }}/loeschen" style="margin-top:30px"
-            onsubmit="return confirm('{{ m.title }} mit allen Versionen aus der Sammlung löschen?')">
+            data-confirm="{{ m.title }} mit allen Versionen aus der Sammlung löschen?"
+            onsubmit="return confirm(this.dataset.confirm)">
         <button class="btn sm danger">Film löschen</button>
       </form>
     </div>
