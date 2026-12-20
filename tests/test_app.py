@@ -187,3 +187,18 @@ def test_categories_and_home_gallery(client):
     # entfernen
     client.post(f"/film/{mid}/kategorie/{fav}")
     assert db.get_movie(mid)["tag_ids"] == []
+
+
+def test_home_poster_swaps_hero(client):
+    db = client.main.db
+    a = db.add_movie({"title": "Film A", "backdrop_path": "/a.jpg"})
+    b = db.add_movie({"title": "Film B", "overview": "Zweiter Film"})
+    for mid in (a, b):
+        db.add_edition(mid, {"source": "apple", "kind": "kauf"})
+    fav = next(t["id"] for t in db.tags() if t["on_home"])
+    db.toggle_tag(a, fav); db.toggle_tag(b, fav)
+    home = client.get("/").text
+    assert 'id="hero"' in home and f'data-pick="/kopf/{b}"' in home
+    part = client.get(f"/kopf/{b}", headers={"HX-Request": "true"}).text
+    assert 'id="hero"' in part and "Film B" in part and "Zweiter Film" in part and "<html" not in part
+    assert client.get("/kopf/9999").status_code == 404

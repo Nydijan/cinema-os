@@ -1,4 +1,4 @@
-<a class="poster{{ ' seen' if m.watched }}" href="{{ base }}/film/{{ m.id }}">
+<a class="poster{{ ' seen' if m.watched }}{{ ' picked' if pick and featured and featured.id == m.id }}" href="{{ base }}/film/{{ m.id }}" data-id="{{ m.id }}"{% if pick %} data-pick="{{ base }}/kopf/{{ m.id }}"{% endif %}>
   <div class="img">
     {% if m.poster_path %}<img loading="lazy" src="{{ poster(m.poster_path, 'w342') }}" alt="{{ m.title }}">
     {% else %}<div class="noimg">{{ m.title }}</div>{% endif %}

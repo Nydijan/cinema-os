@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2
+
+- Home: Ein Klick auf ein Poster zeigt den Film zuerst oben im Kopfbereich (mit Trailer-Knopf). Ein zweiter Klick oder „Zum Film“ öffnet die Detailseite.
+
 ## 0.3.1
 
 - Neu: „Film auf TMDB suchen“ bzw. „Neu zuordnen“ auf jeder Filmseite. Versionen, Kategorien und „gesehen“ bleiben erhalten; doppelte Einträge werden zusammengeführt.

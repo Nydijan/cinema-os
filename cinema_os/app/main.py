@@ -97,6 +97,14 @@ async def home(request: Request):
                   eyebrow=eyebrow, has_movies=bool(latest), page="home")
 
 
+@app.get("/kopf/{movie_id}", response_class=HTMLResponse)
+async def hero_part(request: Request, movie_id: int):
+    movie = db.get_movie(movie_id)
+    if not movie:
+        return HTMLResponse("", status_code=404)
+    return render(request, "partials/hero.html", featured=movie, eyebrow="Ausgewählt")
+
+
 @app.get("/sammlung", response_class=HTMLResponse)
 async def collection(request: Request, q: str = "", genre: str = "", source: str = "",
                      sort: str = "added", alle: int = 0, kategorie: str = ""):

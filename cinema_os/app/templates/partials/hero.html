@@ -1,0 +1,14 @@
+{% from "partials/macros.html" import meta %}
+<section class="hero{{ '' if featured.backdrop_path else ' nobg' }}" id="hero" data-id="{{ featured.id }}">
+  {% if featured.backdrop_path %}<div class="bg" style="background-image:url('{{ poster(featured.backdrop_path, 'w1280') }}')"></div>{% endif %}
+  <div class="content">
+    <div class="eyebrow">{{ eyebrow }}</div>
+    <h1>{{ featured.title }}</h1>
+    {{ meta(featured) }}
+    {% if featured.overview %}<p>{{ featured.overview }}</p>{% endif %}
+    <div class="hero-actions">
+      <a class="btn gold" href="{{ base }}/film/{{ featured.id }}">Zum Film</a>
+      {% if featured.trailer_key %}<a class="btn ghost" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v={{ featured.trailer_key }}">Trailer</a>{% endif %}
+    </div>
+  </div>
+</section>

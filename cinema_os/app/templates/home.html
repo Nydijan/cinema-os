@@ -1,18 +1,7 @@
 {% extends "base.html" %}
 {% from "partials/macros.html" import meta %}
 {% block content %}
-{% if featured %}
-<section class="hero{{ '' if featured.backdrop_path else ' nobg' }}">
-  {% if featured.backdrop_path %}<div class="bg" style="background-image:url('{{ poster(featured.backdrop_path, 'w1280') }}')"></div>{% endif %}
-  <div class="content">
-    <div class="eyebrow">{{ eyebrow }}</div>
-    <h1>{{ featured.title }}</h1>
-    {{ meta(featured) }}
-    {% if featured.overview %}<p>{{ featured.overview }}</p>{% endif %}
-    <a class="btn gold" href="{{ base }}/film/{{ featured.id }}">Zum Film</a>
-  </div>
-</section>
-{% endif %}
+{% if featured %}{% include "partials/hero.html" %}{% endif %}
 <div class="wrap">
   {% if not has_movies %}
   <div class="empty">
@@ -38,7 +27,7 @@
     </div>
     {% if g.movies %}
     <div class="gallery-grid">
-      {% for m in g.movies %}{% include "partials/poster.html" %}{% endfor %}
+      {% for m in g.movies %}{% set pick = True %}{% include "partials/poster.html" %}{% endfor %}
     </div>
     {% else %}
     <div class="gallery-empty">Noch keine Filme in „{{ g.tag.name }}“. Öffne einen Film und tippe dort auf die Kategorie.</div>
@@ -49,4 +38,19 @@
   {% endfor %}
   {% endif %}
 </div>
+<script>
+// Klick auf ein Poster: erst nur den Kopfbereich wechseln, zweiter Klick öffnet den Film.
+document.addEventListener("click", function (ev) {
+  const a = ev.target.closest("a.poster[data-pick]");
+  const hero = document.getElementById("hero");
+  if (!a || !hero || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button !== 0) return;
+  if (hero.dataset.id === a.dataset.id) return;          // schon oben → Detailseite
+  ev.preventDefault();
+  htmx.ajax("GET", a.dataset.pick, { target: "#hero", swap: "outerHTML" }).then(function () {
+    document.querySelectorAll("a.poster.picked").forEach(p => p.classList.remove("picked"));
+    document.querySelectorAll('a.poster[data-id="' + a.dataset.id + '"]').forEach(p => p.classList.add("picked"));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+});
+</script>
 {% endblock %}

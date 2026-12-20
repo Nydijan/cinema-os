@@ -232,3 +232,11 @@ details[open] summary { margin-bottom: 14px; }
   .qact { grid-column: 2 / -1; justify-content: flex-start; }
   .nbadge { margin-left: 4px; }
 }
+
+/* Home: Poster wählen */
+.hero .content { animation: heroIn .35s ease both; }
+.hero .bg { animation: heroBg .5s ease both; }
+@keyframes heroIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes heroBg { from { opacity: 0; } to { opacity: 1; } }
+.hero-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.poster.picked .img { outline: 2px solid var(--gold); outline-offset: 3px; }
