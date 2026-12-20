@@ -149,3 +149,43 @@ def test_disc_format_detection():
     assert disc_format("L'OCCITANE Duschgel 250 ml") is None
     assert disc_format("HDMI-Kabel 4K 2m, Ultra HD") is None
     assert disc_format("Avatar [4K Ultra HD + Blu-ray]")["source"] == "uhd"
+
+
+def test_cut_and_title_cleanup():
+    from app.tmdb import clean_title, cut_in_title
+    assert clean_title("Rock Of Ages (Extended Cut)") == "Rock Of Ages"
+    assert cut_in_title("Rock Of Ages (Extended Cut)") == "Extended Cut"
+    assert cut_in_title("Avatar (Extended Collector's Edition)") == "Extended Edition"
+    assert cut_in_title("Kingdom of Heaven - Director's Cut [Blu-ray]") == "Director's Cut"
+    assert cut_in_title("Steve Jobs [dt./OV]") is None
+
+
+def test_bulk_accept_skips_items_without_match(client):
+    upload(client, "amazon_everest.eml")
+    iid = client.main.db.list_imports()[0]["id"]
+    client.main.db.update_import(iid, tmdb_id=None)
+    r = client.post("/import/sammel", data={"id": [iid], "aktion": "kauf"})
+    assert "ohne Treffer übersprungen" in r.text
+    assert client.main.db.list_movies(only_owned=False) == []
+
+
+def test_relink_manual_movie_and_merge(client):
+    db = client.main.db
+    lone = db.add_movie({"title": "Rock Of Ages ( Cut)"})
+    db.add_edition(lone, {"source": "amazon", "kind": "kauf", "price": 3.98, "note": "Rock Of Ages (Extended Cut)"})
+    r = client.get(f"/film/{lone}")
+    assert "Film auf TMDB suchen" in r.text
+    r = client.get(f"/film/{lone}/zuordnen", params={"q": "Everest"})
+    assert "Diesen Film zuordnen" in r.text
+    r = client.post(f"/film/{lone}/zuordnen", data={"tmdb_id": 253412}, follow_redirects=False)
+    assert r.headers["location"].endswith(f"/film/{lone}")
+    assert db.get_movie(lone)["title"] == "Everest" and db.get_movie(lone)["tmdb_id"] == 253412
+    # zweiter Eintrag desselben Films wird zusammengeführt
+    dup = db.add_movie({"title": "Everest falsch"})
+    db.add_edition(dup, {"source": "bluray", "kind": "kauf"})
+    r = client.post(f"/film/{dup}/zuordnen", data={"tmdb_id": 253412}, follow_redirects=False)
+    assert r.headers["location"].endswith(f"/film/{lone}")
+    assert db.get_movie(dup) is None
+    eds = db.get_movie(lone)["editions"]
+    assert {e["source"] for e in eds} == {"amazon", "bluray"}
+    assert [e["cut"] for e in eds if e["source"] == "amazon"] == ["Extended Cut"]

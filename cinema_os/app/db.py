@@ -172,6 +172,31 @@ class Database:
             movie["tag_ids"] = [r[0] for r in c.execute("SELECT tag_id FROM movie_tags WHERE movie_id=?", (movie_id,))]
             return movie
 
+    def relink_movie(self, movie_id: int, data: dict) -> int:
+        """Ordnet einem Film andere TMDB-Daten zu. Gibt es den Ziel-Film schon,
+        wandern Versionen, Kategorien und „gesehen“ dorthin und der alte Eintrag entfällt."""
+        with self.conn() as c:
+            other = c.execute("SELECT id FROM movies WHERE tmdb_id=? AND id<>?", (data.get("tmdb_id"), movie_id)).fetchone()
+            if other:
+                target = other["id"]
+                c.execute("UPDATE editions SET movie_id=? WHERE movie_id=?", (target, movie_id))
+                c.execute("INSERT OR IGNORE INTO movie_tags (movie_id, tag_id) SELECT ?, tag_id FROM movie_tags WHERE movie_id=?",
+                          (target, movie_id))
+                c.execute("UPDATE movies SET watched = MAX(watched, (SELECT watched FROM movies WHERE id=?)) WHERE id=?",
+                          (movie_id, target))
+                c.execute("UPDATE imports SET movie_id=? WHERE movie_id=?", (target, movie_id))
+                c.execute("DELETE FROM movies WHERE id=?", (movie_id,))
+                return target
+            c.execute(
+                """UPDATE movies SET tmdb_id=?, title=?, original_title=?, year=?, runtime=?, overview=?, genres=?,
+                   director=?, cast=?, poster_path=?, backdrop_path=?, collection_name=?, rating=?, trailer_key=?,
+                   updated_at=? WHERE id=?""",
+                (data.get("tmdb_id"), data["title"], data.get("original_title"), data.get("year"), data.get("runtime"),
+                 data.get("overview"), json.dumps(data.get("genres") or []), data.get("director"),
+                 json.dumps(data.get("cast") or []), data.get("poster_path"), data.get("backdrop_path"),
+                 data.get("collection_name"), data.get("rating"), data.get("trailer_key"), now(), movie_id))
+            return movie_id
+
     def delete_movie(self, movie_id: int) -> None:
         with self.conn() as c:
             c.execute("DELETE FROM movies WHERE id=?", (movie_id,))

@@ -9,6 +9,25 @@ configuration:
     name: Region
   mailboxes:
     name: Postfächer
+    fields:
+      name:
+        name: Anzeigename
+        description: Frei wählbar, z. B. web.de
+      host:
+        name: IMAP-Server
+        description: z. B. imap.web.de
+      port:
+        name: Port
+        description: Meist 993
+      username:
+        name: Benutzer
+        description: Deine vollständige Mailadresse
+      password:
+        name: Passwort
+        description: Bei Zwei-Faktor-Anmeldung ein App-Passwort
+      folder:
+        name: Ordner
+        description: Leer lassen oder INBOX für den Posteingang
     description: >-
       Postfächer mit Kaufbelegen von Apple und Amazon. Pro Eintrag Name, IMAP-Server
       (z. B. imap.web.de), Port 993, Benutzer, Passwort und Ordner (Standard INBOX).

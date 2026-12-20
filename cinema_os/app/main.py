@@ -240,6 +240,42 @@ async def settings_page(request: Request, importiert: int | None = None):
                   importiert=importiert, page="settings")
 
 
+@app.get("/film/{movie_id}/zuordnen", response_class=HTMLResponse)
+async def relink_search(request: Request, movie_id: int, q: str = ""):
+    movie = db.get_movie(movie_id)
+    if not movie:
+        return go(request, "/sammlung")
+    from .tmdb import clean_title
+    q = q or clean_title(movie["title"])
+    results, error = [], None
+    if tmdb:
+        try:
+            results = await tmdb.search(q)
+        except TMDBError as e:
+            error = str(e)
+    else:
+        error = "Kein TMDB-Token hinterlegt."
+    return render(request, "relink.html", m=movie, q=q, results=results, error=error, page="collection")
+
+
+@app.post("/film/{movie_id}/zuordnen")
+async def relink_save(request: Request, movie_id: int, tmdb_id: int = Form(...)):
+    if not tmdb or not db.get_movie(movie_id):
+        return go(request, f"/film/{movie_id}")
+    try:
+        data = await tmdb.details(tmdb_id)
+    except TMDBError:
+        return go(request, f"/film/{movie_id}/zuordnen")
+    from .tmdb import cut_in_title
+    for e in db.get_movie(movie_id)["editions"]:
+        cut = None if e["cut"] else cut_in_title(e["note"] or "")
+        if cut:
+            db.update_edition(e["id"], {"cut": cut})
+    target = db.relink_movie(movie_id, data)
+    changed()
+    return go(request, f"/film/{target}")
+
+
 # ---------------- Import ----------------
 @app.get("/import", response_class=HTMLResponse)
 async def import_page(request: Request, meldung: str = ""):
@@ -274,15 +310,24 @@ async def import_bulk(request: Request):
     form = await request.form()
     ids = [int(i) for i in form.getlist("id") if str(i).isdigit()]
     action = form.get("aktion", "")
+    done = skipped = 0
     for iid in ids:
         if action == "ignorieren":
             importer.ignore(iid)
         elif action in ("kauf", "leihe"):
+            imp = db.get_import(iid)
+            if not imp or not imp["tmdb_id"]:          # ohne Treffer nichts raten
+                skipped += 1
+                continue
             await importer.accept(iid, kind=action)
         elif action == "neu_suchen":
             await importer.match(iid)
+        done += 1
     changed()
-    return go(request, f"/import?meldung={len(ids)} Positionen bearbeitet")
+    msg = f"{done} Positionen bearbeitet"
+    if skipped:
+        msg += f", {skipped} ohne Treffer übersprungen – bitte über „Suchen“ zuordnen"
+    return go(request, "/import?meldung=" + msg)
 
 
 @app.get("/import/{import_id}/suche", response_class=HTMLResponse)

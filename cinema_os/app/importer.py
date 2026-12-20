@@ -11,7 +11,7 @@ from datetime import date, datetime, timezone
 import httpx
 
 from .receipts import parse_message
-from .tmdb import TMDBError, clean_title, poster_url, year_in_title
+from .tmdb import TMDBError, clean_title, cut_in_title, poster_url, year_in_title
 
 log = logging.getLogger("cinema_os.import")
 
@@ -131,7 +131,7 @@ class Importer:
         self.db.add_edition(movie_id, {
             "source": disc["source"] if disc else imp["provider"], "kind": kind,
             "video": disc["video"] if disc else None, "steelbook": disc["steelbook"] if disc else False, "price": imp["price"], "purchase_date": imp["purchase_date"],
-            "order_id": imp["order_id"], "store_id": imp["store_id"],
+            "order_id": imp["order_id"], "store_id": imp["store_id"], "cut": cut_in_title(imp["raw_title"]),
             "note": imp["raw_title"] if normalize(imp["raw_title"]) != normalize(data["title"]) else None,
         })
         self.db.update_import(import_id, status="imported", movie_id=movie_id, kind=kind, tmdb_id=tmdb_id)

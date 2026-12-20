@@ -25,8 +25,11 @@
         <form method="post" action="{{ base }}/film/{{ m.id }}/gesehen">
           <button class="btn {{ 'gold' if not m.watched }}">{{ 'Als gesehen markieren' if not m.watched else '✓ Gesehen' }}</button>
         </form>
-        {% if m.tmdb_id %}<a class="btn ghost" target="_blank" rel="noopener" href="https://www.themoviedb.org/movie/{{ m.tmdb_id }}">TMDB</a>{% endif %}
+        {% if m.tmdb_id %}<a class="btn ghost" target="_blank" rel="noopener" href="https://www.themoviedb.org/movie/{{ m.tmdb_id }}">TMDB</a>
+          <a class="btn ghost" href="{{ base }}/film/{{ m.id }}/zuordnen" title="Falscher Film? Anderen TMDB-Eintrag wählen">Neu zuordnen</a>
+        {% else %}<a class="btn" href="{{ base }}/film/{{ m.id }}/zuordnen">Film auf TMDB suchen</a>{% endif %}
       </div>
+      {% if not m.tmdb_id %}<div class="notice" style="margin-top:16px">Dieser Eintrag ist noch keinem Film zugeordnet. Über „Film auf TMDB suchen“ holst du Poster, Beschreibung und Trailer.</div>{% endif %}
 
       <div class="panel">
         <h2>{{ m.editions|length }} {{ 'Version' if m.editions|length == 1 else 'Versionen' }}</h2>

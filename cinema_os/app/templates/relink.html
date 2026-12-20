@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Film zuordnen · Cinema OS{% endblock %}
+{% block content %}
+<div class="wrap">
+  <a class="muted small" href="{{ base }}/film/{{ m.id }}">← Zurück zu „{{ m.title }}“</a>
+  <h1>Film zuordnen</h1>
+  <p class="muted">Versionen, Kategorien und „gesehen“ bleiben erhalten. Steht der gewählte Film schon in der Sammlung, werden beide Einträge zusammengeführt.</p>
+  <form method="get" class="searchbar" style="margin-top:14px">
+    <input name="q" value="{{ q }}" placeholder="Titel suchen" autofocus>
+    <button class="btn">Suchen</button>
+  </form>
+  {% if error %}<div class="notice err" style="margin-top:18px">{{ error }}</div>{% endif %}
+  {% if not results and not error %}<p class="muted" style="margin-top:18px">Keine Treffer für „{{ q }}“. Versuch es mit weniger Wörtern oder dem Originaltitel.</p>{% endif %}
+  <div class="results">
+    {% for r in results %}
+    <div class="result">
+      {% if r.poster %}<img src="{{ r.poster }}" alt="" loading="lazy">{% else %}<div class="ph"></div>{% endif %}
+      <div>
+        <h3>{{ r.title }} {% if r.year %}<span class="muted" style="font-family:var(--body);font-size:.9rem">({{ r.year }})</span>{% endif %}</h3>
+        {% if r.overview %}<p>{{ r.overview }}</p>{% endif %}
+        <form method="post" action="{{ base }}/film/{{ m.id }}/zuordnen">
+          <input type="hidden" name="tmdb_id" value="{{ r.tmdb_id }}">
+          <button class="btn sm gold">{{ 'Ist bereits zugeordnet' if r.tmdb_id == m.tmdb_id else 'Diesen Film zuordnen' }}</button>
+        </form>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

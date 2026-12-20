@@ -18,10 +18,27 @@ EDITION_WORDS = (r"Limited|Collector'?s|Special|Deluxe|Ultimate|Anniversary|Exte
 def clean_title(title: str) -> str:
     """Entfernt Store- und Ausgabe-Zusätze: '[Blu-ray]', '(4K UHD)', '(2026)', 'Limited Steelbook Edition', '- The Movie -'."""
     t = re.sub(r"\[[^\]]*\]", "", title)
-    t = re.sub(r"\((?:[^)]*(?:\d{4}|4K|UHD|Blu-?ray|DVD|OmU|OV|dt\.|Edition|Steelbook|Mediabook)[^)]*)\)", "", t, flags=re.I)
+    t = re.sub(r"\((?:[^)]*(?:\d{4}|4K|UHD|Blu-?ray|DVD|OmU|OV|dt\.|Edition|Steelbook|Mediabook|Cut|Fassung|Version|"
+               r"Extended|Uncut|Unrated|Remaster|Kinofassung|Langfassung)[^)]*)\)", "", t, flags=re.I)
     t = re.sub(rf"\b(?:{EDITION_WORDS})\b\.?", "", t, flags=re.I)
+    t = re.sub(r"\(\s*(?:Cut|Fassung|Version)?\s*\)", "", t, flags=re.I)        # Reste wie "( Cut)"
     t = re.sub(r"\s*[-–:]\s*(?:The Movie|Der Film|Film)\s*[-–]?\s*$", "", t.strip(), flags=re.I)
     return re.sub(r"\s+", " ", t).strip(" -–:,")
+
+
+CUT_RE = re.compile(r"(Extended|Director'?s|Ultimate|Final|Theatrical|Unrated|Uncut|Kinofassung|Langfassung|"
+                    r"Extended\s+Director'?s)\s*(?:[\w']+\s+)?(Cut|Edition|Fassung|Version)?\b", re.I)
+
+
+def cut_in_title(title: str) -> str | None:
+    """Fassung aus dem Store-Titel, z. B. 'Extended Cut' aus 'Rock Of Ages (Extended Cut)'."""
+    m = CUT_RE.search(title or "")
+    if not m:
+        return None
+    word = m.group(1)
+    if word.lower() in ("kinofassung", "langfassung", "uncut", "unrated"):
+        return word[0].upper() + word[1:]
+    return f"{word} {m.group(2) or 'Cut'}".replace("Directors", "Director's")
 
 
 def year_in_title(title: str) -> int | None:

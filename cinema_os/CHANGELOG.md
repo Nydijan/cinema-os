@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1
+
+- Neu: „Film auf TMDB suchen“ bzw. „Neu zuordnen“ auf jeder Filmseite. Versionen, Kategorien und „gesehen“ bleiben erhalten; doppelte Einträge werden zusammengeführt.
+- Zusätze wie „(Extended Cut)“ oder „(Final Cut)“ stören die Suche nicht mehr und landen als Fassung in der Version.
+- Sammelaktionen übernehmen keine Positionen ohne Treffer mehr.
+- Deutsche Beschriftungen für die Postfach-Felder.
+
 ## 0.3.0
 
 - Neu: Import aus dem Postfach (IMAP). Liest Kaufbelege von Apple, Prime Video und Amazon-Bestellungen.
