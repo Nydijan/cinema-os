@@ -124,12 +124,21 @@ def test_own_universe_order_and_priority(client):
     assert "Einzelfilm" in cands
     assert "Teil Eins" not in client.get(f"/reihe/{rid}/kandidaten", params={"q": "Teil"}).text
 
+    # mehrere auf einmal, Suche findet auch über die Inhaltsangabe (Ableger ohne gemeinsamen Titel)
+    with client.main.db.conn() as c:
+        c.execute("UPDATE movies SET overview='Ein Ableger von Teil Eins.' WHERE id=?", (solo,))
+    cands = client.get(f"/reihe/{rid}/kandidaten", params={"q": "Teil Eins"}).text
+    assert "Einzelfilm" in cands and "Ausgewählte hinzufügen" in cands
+    r2 = client.main.db.add_reihe("Mehrfach")
+    client.post(f"/reihe/{r2}/titel", data={"movie_id": [str(a), str(b), str(solo)]})
+    assert len(client.main.db.reihe_members(client.main.db.reihe(r2))) == 3
+
     # vom Film aus anlegen und zuordnen
     client.post("/reihen", data={"name": "Zweites", "movie_id": str(solo)})
     assert "Zweites" in client.get(f"/film/{solo}").text
 
     exported = client.get("/export.json").json()
-    assert {x["name"] for x in exported["reihen"]} == {"Mein Universum", "Zweites"}
+    assert {x["name"] for x in exported["reihen"]} == {"Mein Universum", "Zweites", "Mehrfach"}
 
     client.post(f"/reihe/{rid}/loeschen")
     assert client.main.db.reihe(rid) is None and client.main.db.get_movie(a)

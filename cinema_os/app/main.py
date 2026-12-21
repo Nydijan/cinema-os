@@ -895,18 +895,19 @@ async def reihe_candidates(request: Request, reihe_id: int, q: str = ""):
     found = []
     if r and r["kind"] == "eigen" and len(q.strip()) >= 2:
         inside = {m["id"] for m in db.reihe_members(r)}
-        found = [m for m in db.list_movies(q=q.strip(), sort="title", limit=12) if m["id"] not in inside]
+        found = [m for m in db.search_any(q.strip(), limit=60) if m["id"] not in inside]
     return render(request, "partials/reihe_candidates.html", r=r, found=found, q=q)
 
 
 @app.post("/reihe/{reihe_id}/titel")
-async def reihe_add(request: Request, reihe_id: int, movie_id: str = Form(""), von_reihe: str = Form(""),
-                    zurueck: str = Form("")):
-    ids = []
-    if movie_id.isdigit():
-        ids = [int(movie_id)]
-    elif von_reihe.isdigit() and (src := db.reihe(int(von_reihe))):
-        ids = [m["id"] for m in db.reihe_members(src)]
+async def reihe_add(request: Request, reihe_id: int):
+    form = await request.form()
+    picked = [int(v) for v in form.getlist("movie_id") if str(v).isdigit()][:300]
+    von_reihe, zurueck = str(form.get("von_reihe") or ""), str(form.get("zurueck") or "")
+    movie_id = str(picked[0]) if len(picked) == 1 else ""
+    ids = list(picked)
+    if von_reihe.isdigit() and (src := db.reihe(int(von_reihe))):
+        ids += [m["id"] for m in db.reihe_members(src)]
     db.add_to_reihe(reihe_id, ids)
     if zurueck == "film" and movie_id.isdigit():
         return go(request, f"/film/{movie_id}")

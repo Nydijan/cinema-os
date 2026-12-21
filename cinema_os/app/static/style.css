@@ -440,3 +440,7 @@ a.link { color: var(--gold-2); }
 .reihe-detail .pimg .poster, .reihe-detail .pimg .poster .img { height: 100%; border: 0; border-radius: 0; }
 .add-uni { display: inline-flex; padding: 0; } .add-uni > summary { padding: 6px 12px; }
 @media (max-width: 760px) { .reihe-detail .pimg { max-width: 170px; } }
+
+.cand-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.cand-row { grid-template-columns: 20px 34px 1fr auto; cursor: pointer; }
+.cand-row:has(input:checked) { border-color: var(--gold); background: rgba(232,176,74,.07); }

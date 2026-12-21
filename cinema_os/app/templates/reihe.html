@@ -84,13 +84,13 @@
     {% endif %}
 
     <h3>Titel hinzufügen</h3>
-    <input type="search" name="q" placeholder="In deiner Sammlung suchen …" autocomplete="off"
+    <input type="search" name="q" placeholder="Filme und Serien suchen, z. B. Babylon …" autocomplete="off"
            hx-get="{{ base }}/reihe/{{ r.id }}/kandidaten" hx-trigger="input changed delay:250ms" hx-target="#cand">
     <div id="cand"></div>
     {% if auto %}
     <form method="post" action="{{ base }}/reihe/{{ r.id }}/titel" class="row-forms" style="margin-top:14px">
       <select name="von_reihe" required>
-        <option value="">Ganze Filmreihe übernehmen …</option>
+        <option value="">Ganze Reihe übernehmen …</option>
         {% for a in auto %}<option value="{{ a.id }}">{{ a.name }} ({{ a.count }})</option>{% endfor %}
       </select>
       <button class="btn sm">Übernehmen</button>

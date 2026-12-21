@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.5
+
+- Universen: mehrere Titel auf einmal hinzufügen (Häkchen, „Alle auswählen“).
+- Die Suche im Universum findet Filme und Serien gleichermaßen, auch über Originaltitel und Inhaltsangabe (z. B. Crusade bei „Babylon“). Jeder Treffer zeigt, ob Film oder Serie.
+
 ## 0.6.4
 
 - Reihen: Cinema OS erkennt Filmreihen über TMDB selbst. Eine Reihen-Seite zeigt alle Teile in der richtigen Reihenfolge, fehlende blass mit „+ Hinzufügen“, angekündigte extra markiert.

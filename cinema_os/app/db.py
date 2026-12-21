@@ -488,6 +488,19 @@ class Database:
             movies.sort(key=lambda m: (m.get("year") or 9999, m["title"]))
         return movies
 
+    def search_any(self, q: str, limit: int = 60) -> list[dict]:
+        """Für Universen: Filme und Serien, auch über Originaltitel und Inhaltsangabe (findet z. B. Ableger)."""
+        like = f"%{q}%"
+        with self.conn() as c:
+            ids = [r[0] for r in c.execute(
+                """SELECT id FROM movies WHERE title LIKE ? OR original_title LIKE ? OR overview LIKE ?
+                   ORDER BY (title LIKE ? OR original_title LIKE ?) DESC, year, title LIMIT ?""",
+                (like, like, like, like, like, int(limit)))]
+        if not ids:
+            return []
+        by_id = {m["id"]: m for m in self.list_movies(sort="title") if m["id"] in set(ids)}
+        return [by_id[i] for i in ids if i in by_id]
+
     def grouping(self) -> dict[int, dict]:
         """Film-ID → Reihe für die zusammengefasste Sammlung. Eigene Universen gehen TMDB-Reihen vor."""
         out: dict[int, dict] = {}
