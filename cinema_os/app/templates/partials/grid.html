@@ -1,7 +1,7 @@
 {% if movies %}
 {% set nt = movies|selectattr('media', 'equalto', 'tv')|list|length %}{% set nm = movies|length - nt %}
-<p class="muted small">{% if nm %}{{ nm }} {{ 'Film' if nm == 1 else 'Filme' }}{% endif %}{% if nm and nt %} · {% endif %}{% if nt %}{{ nt }} {{ 'Serie' if nt == 1 else 'Serien' }}{% endif %}{% if not nm and not nt %}0 Filme{% endif %}</p>
-<div class="grid">{% for m in movies %}{% include "partials/poster.html" %}{% endfor %}</div>
+<p class="muted small">{% if nm %}{{ nm }} {{ 'Film' if nm == 1 else 'Filme' }}{% endif %}{% if nm and nt %} · {% endif %}{% if nt %}{{ nt }} {{ 'Serie' if nt == 1 else 'Serien' }}{% endif %}{% if not nm and not nt %}0 Filme{% endif %}{% if grouped %}{% set ng = items|selectattr('reihe')|list|length %}{% if ng %} · {{ ng }} {{ 'Reihe' if ng == 1 else 'Reihen' }} zusammengefasst{% endif %}{% endif %}</p>
+<div class="grid">{% for it in items %}{% if it.reihe %}{% with r = it.reihe, posters = it.members|map(attribute='poster_path')|select|list, label = (it.members|length ~ ' von ' ~ it.total) if it.total else (it.members|length ~ ' Titel') %}{% include "partials/reihe_card.html" %}{% endwith %}{% else %}{% with m = it.movie %}{% include "partials/poster.html" %}{% endwith %}{% endif %}{% endfor %}</div>
 {% else %}
 <div class="empty"><h2>Nichts gefunden</h2><p>Andere Suche probieren oder einen Film hinzufügen.</p>
   <a class="btn" href="{{ base }}/hinzufuegen">Film hinzufügen</a></div>

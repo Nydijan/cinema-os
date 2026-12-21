@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Reihen · Cinema OS{% endblock %}
+{% block content %}
+<div class="wrap">
+  <h1>Reihen &amp; Universen</h1>
+  <p class="muted">Filmreihen erkennt Cinema OS selbst. Universen legst du an, wenn mehrere Reihen zusammengehören, etwa alle Marvel-Filme.</p>
+
+  <h2 class="sec">Eigene Universen</h2>
+  <div class="grid">
+    {% for r in eigene %}{% with posters = r.posters, label = r.count ~ ' Titel' %}{% include "partials/reihe_card.html" %}{% endwith %}{% endfor %}
+    <form class="poster new-reihe" method="post" action="{{ base }}/reihen">
+      <div class="img"><div class="noimg">
+        <input name="name" required maxlength="60" placeholder="Name, z. B. Marvel" autocomplete="off">
+        <button class="btn sm gold">Universum anlegen</button>
+      </div></div>
+    </form>
+  </div>
+
+  <h2 class="sec">Filmreihen</h2>
+  {% if auto %}
+  <div class="grid">
+    {% for r in auto %}{% with posters = r.posters, label = (r.count ~ ' von ' ~ r.parts|length) if r.parts else (r.count ~ ' Titel') %}{% include "partials/reihe_card.html" %}{% endwith %}{% endfor %}
+  </div>
+  {% else %}
+  <p class="muted">Noch keine erkannt. Cinema OS gleicht die Sammlung beim Start mit TMDB ab, das dauert beim ersten Mal ein paar Minuten.</p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,11 @@
+{# Kachel einer Reihe: r, posters (Liste von poster_path), label #}
+<a class="poster reihe-card" href="{{ base }}/reihe/{{ r.id }}">
+  <div class="img">
+    {% if r.cover %}<img loading="lazy" src="{{ base }}/titelbild/{{ r.cover }}" alt="{{ r.name }}">
+    {% elif posters %}<div class="fan n{{ posters|length }}">{% for p in posters[:3] %}<img loading="lazy" src="{{ poster(p, 'w342') }}" alt="">{% endfor %}</div>
+    {% else %}<div class="noimg">{{ r.name }}</div>{% endif %}
+  </div>
+  <div class="corner"><span class="badge rb">{{ label }}</span></div>
+  <div class="t" title="{{ r.name }}">{{ r.name }}</div>
+  <div class="s"><span class="muted small">{{ 'Eigenes Universum' if r.kind == 'eigen' else 'Filmreihe' }}</span></div>
+</a>

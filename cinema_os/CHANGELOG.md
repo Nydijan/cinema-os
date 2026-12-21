@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.4
+
+- Reihen: Cinema OS erkennt Filmreihen über TMDB selbst. Eine Reihen-Seite zeigt alle Teile in der richtigen Reihenfolge, fehlende blass mit „+ Hinzufügen“, angekündigte extra markiert.
+- Eigene Universen (z. B. Marvel): selbst anlegen, Filme einzeln oder ganze Filmreihen übernehmen, nach Jahr oder eigener Reihenfolge sortieren.
+- Eigenes Titelbild je Reihe oder Universum hochladen (JPG, PNG, WebP, bis 10 MB).
+- Sammlung: Schalter „Reihen zusammenfassen“ (bleibt gespeichert), eine Kachel je Reihe ab zwei Titeln.
+- Filmseite: Link zur Filmreihe und Universen per Klick zuordnen. Neuer Menüpunkt „Reihen“.
+- Sicherung enthält jetzt auch die eigenen Universen.
+
 ## 0.6.3
 
 - Kategorien in der Seitenleiste unter Home (mit Anzahl), Klick öffnet die Sammlung mit dieser Kategorie.

@@ -43,6 +43,50 @@ def full_stats() -> dict:
 
 def changed():
     mqtt.publish(full_stats())
+    try:                                    # neue Filme können zu einer Reihe gehören
+        asyncio.get_running_loop().create_task(sync_reihen())
+    except RuntimeError:
+        pass
+
+
+_reihen_busy = False
+REIHE_FRESH = 30 * 86400
+
+
+async def sync_reihen() -> None:
+    """Ordnet Filme ihren TMDB-Reihen zu und lädt die Teile jeder Reihe (höchstens alle 30 Tage neu)."""
+    global _reihen_busy
+    if not tmdb or _reihen_busy:
+        return
+    from datetime import datetime, timezone
+    log = logging.getLogger("cinema_os.reihen")
+    _reihen_busy = True
+    if True:
+        try:
+            for m in db.movies_without_collection_id():
+                try:
+                    cid, name = await tmdb.collection_of(m["tmdb_id"])
+                except TMDBError as e:
+                    log.info("Reihe für TMDB %s: %s", m["tmdb_id"], e)
+                    continue
+                db.set_collection(m["id"], cid, name)
+                await asyncio.sleep(0.05)
+            for cid, name in db.collection_ids():
+                rid = db.ensure_tmdb_reihe(cid, name)
+                r = db.reihe(rid)
+                if r.get("fetched_at"):
+                    age = datetime.now(timezone.utc) - datetime.fromisoformat(r["fetched_at"])
+                    if age.total_seconds() < REIHE_FRESH:
+                        continue
+                try:
+                    db.set_reihe_tmdb(rid, await tmdb.collection(cid))
+                except TMDBError as e:
+                    log.info("Reihe %s: %s", cid, e)
+                await asyncio.sleep(0.05)
+        except Exception:                      # Hintergrundaufgabe darf die App nie stören
+            log.exception("Reihen-Abgleich fehlgeschlagen")
+        finally:
+            _reihen_busy = False
 
 
 # Postfächer liegen im privaten Datenordner, nicht in der (für Admins lesbaren) Add-on-Konfiguration.
@@ -60,7 +104,9 @@ async def lifespan(_app):
     mqtt.start(full_stats)
     # Standard: Abruf nur auf Knopfdruck. Ein Intervall > 0 in der Konfiguration schaltet den Takt ein.
     task = asyncio.create_task(importer.loop(settings.mail_interval)) if settings.mail_interval > 0 else None
+    sync = asyncio.create_task(sync_reihen())
     yield
+    sync.cancel()
     if task:
         task.cancel()
     mqtt.stop()
@@ -161,18 +207,46 @@ async def hero_part(request: Request, movie_id: int):
     return render(request, "partials/hero.html", featured=movie, eyebrow="Ausgewählt")
 
 
+def group_items(movies: list[dict]) -> list[dict]:
+    """Fasst Filme derselben Reihe zu einer Kachel zusammen (ab 2 Treffern), an der Stelle des ersten."""
+    groups = db.grouping()
+    members: dict[int, list[dict]] = {}
+    for m in movies:
+        if m["id"] in groups:
+            members.setdefault(groups[m["id"]]["id"], []).append(m)
+    items, done = [], set()
+    for m in movies:
+        r = groups.get(m["id"])
+        if r and len(members[r["id"]]) > 1:
+            if r["id"] not in done:
+                done.add(r["id"])
+                ms = sorted(members[r["id"]], key=lambda x: (x.get("year") or 9999, x["title"]))
+                total = len(r["parts"]) if r["kind"] == "tmdb" and r["parts"] else None
+                items.append({"reihe": r, "members": ms, "total": total})
+        else:
+            items.append({"movie": m})
+    return items
+
+
 @app.get("/sammlung", response_class=HTMLResponse)
 async def collection(request: Request, q: str = "", genre: str = "", source: str = "",
-                     sort: str = "added", alle: int = 0, kategorie: str = "", art: str = ""):
+                     sort: str = "added", alle: int = 0, kategorie: str = "", art: str = "",
+                     reihen: str = "", f: str = ""):
     tag = int(kategorie) if kategorie.isdigit() else None
     art = art if art in ("movie", "tv") else ""
+    # „Reihen zusammenfassen“ merkt sich die App; f=1 heißt: kommt aus dem Filterformular
+    grouped = (reihen == "1") if (f or reihen) else request.cookies.get("cinema_reihen") == "1"
     movies = db.list_movies(q=q, genre=genre, source=source, sort=sort, only_owned=not alle and not tag, tag=tag,
                             media=art)
     ctx = dict(movies=movies, q=q, genre=genre, source=source, sort=sort, alle=alle, kategorie=tag, art=art,
-               genres=db.genres(), tags=db.tags(), page="collection")
+               genres=db.genres(), tags=db.tags(), page="collection", grouped=grouped,
+               items=group_items(movies) if grouped else [{"movie": m} for m in movies])
     if request.headers.get("HX-Request") and request.headers.get("HX-Target") == "grid":
-        return render(request, "partials/grid.html", **ctx)
-    return render(request, "collection.html", **ctx)
+        resp = render(request, "partials/grid.html", **ctx)
+    else:
+        resp = render(request, "collection.html", **ctx)
+    resp.set_cookie("cinema_reihen", "1" if grouped else "0", max_age=365 * 86400, samesite="lax", httponly=True)
+    return resp
 
 
 @app.get("/film/{movie_id}", response_class=HTMLResponse)
@@ -182,7 +256,14 @@ async def movie_page(request: Request, movie_id: int):
         return go(request, "/sammlung")
     if settings.omdb_key and movie.get("tmdb_id") and omdb.stale(movie.get("omdb")):
         await refresh_omdb(movie)
-    return render(request, "movie.html", m=movie, digital=DIGITAL, tags=db.tags(), page="collection")
+    return render(request, "movie.html", m=movie, digital=DIGITAL, tags=db.tags(), page="collection",
+                  **movie_reihen_ctx(movie))
+
+
+def movie_reihen_ctx(movie: dict) -> dict:
+    mine = set(db.universes_for_movie(movie["id"]))
+    universes = [r for r in db.reihen() if r["kind"] == "eigen"]
+    return dict(tmdb_reihe=db.reihe_for_movie(movie), universes=universes, in_universes=mine)
 
 
 async def refresh_omdb(movie: dict) -> None:
@@ -736,6 +817,160 @@ async def import_ignore(request: Request, import_id: int):
     if request.headers.get("HX-Request"):
         return HTMLResponse("")
     return go(request, "/import")
+
+
+# ---------------- Reihen & Universen ----------------
+COVER_DIR = DATA_DIR / "covers"
+MAX_COVER_BYTES = 10_000_000
+COVER_TYPES = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
+
+
+def _image_ext(raw: bytes) -> str | None:
+    if raw[:3] == b"\xff\xd8\xff":
+        return "jpg"
+    if raw[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png"
+    if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return "webp"
+    return None
+
+
+@app.get("/reihen", response_class=HTMLResponse)
+async def reihen_page(request: Request, fehler: str = ""):
+    alle = db.reihen()
+    return render(request, "reihen.html", eigene=[r for r in alle if r["kind"] == "eigen"],
+                  auto=[r for r in alle if r["kind"] == "tmdb"], fehler=fehler, page="reihen")
+
+
+@app.post("/reihen")
+async def reihe_create(request: Request, name: str = Form(""), movie_id: str = Form("")):
+    rid = db.add_reihe(name)
+    if not rid:
+        return go(request, "/reihen")
+    if movie_id.isdigit():
+        db.add_to_reihe(rid, [int(movie_id)])
+        return go(request, f"/film/{movie_id}")
+    return go(request, f"/reihe/{rid}")
+
+
+@app.get("/reihe/{reihe_id}", response_class=HTMLResponse)
+async def reihe_page(request: Request, reihe_id: int, fehler: str = ""):
+    r = db.reihe(reihe_id)
+    if not r:
+        return go(request, "/reihen")
+    members = db.reihe_members(r)
+    slots = []                                         # TMDB-Reihe: alle Teile, vorhandene verlinkt
+    if r["kind"] == "tmdb" and r["parts"]:
+        by_tmdb = {m["tmdb_id"]: m for m in members}
+        for part in r["parts"]:
+            slots.append({"part": part, "movie": by_tmdb.pop(part["tmdb_id"], None)})
+        slots += [{"part": None, "movie": m} for m in by_tmdb.values()]
+    else:
+        slots = [{"part": None, "movie": m} for m in members]
+    owned = sum(1 for x in slots if x["movie"])
+    backdrop = r.get("backdrop_path") or next((m["backdrop_path"] for m in members if m.get("backdrop_path")), None)
+    auto = [x for x in db.reihen() if x["kind"] == "tmdb"] if r["kind"] == "eigen" else []
+    return render(request, "reihe.html", r=r, slots=slots, owned=owned, members=members, backdrop=backdrop,
+                  auto=auto, fehler=fehler, page="reihen")
+
+
+@app.post("/reihe/{reihe_id}")
+async def reihe_update(request: Request, reihe_id: int, name: str = Form(""), sort: str = Form("")):
+    db.update_reihe(reihe_id, name=name, sort=sort)
+    return go(request, f"/reihe/{reihe_id}")
+
+
+@app.post("/reihe/{reihe_id}/loeschen")
+async def reihe_delete(request: Request, reihe_id: int):
+    r = db.reihe(reihe_id)
+    if r and r["kind"] == "eigen":
+        _drop_cover(r)
+        db.delete_reihe(reihe_id)
+    return go(request, "/reihen")
+
+
+@app.get("/reihe/{reihe_id}/kandidaten", response_class=HTMLResponse)
+async def reihe_candidates(request: Request, reihe_id: int, q: str = ""):
+    r = db.reihe(reihe_id)
+    found = []
+    if r and r["kind"] == "eigen" and len(q.strip()) >= 2:
+        inside = {m["id"] for m in db.reihe_members(r)}
+        found = [m for m in db.list_movies(q=q.strip(), sort="title", limit=12) if m["id"] not in inside]
+    return render(request, "partials/reihe_candidates.html", r=r, found=found, q=q)
+
+
+@app.post("/reihe/{reihe_id}/titel")
+async def reihe_add(request: Request, reihe_id: int, movie_id: str = Form(""), von_reihe: str = Form(""),
+                    zurueck: str = Form("")):
+    ids = []
+    if movie_id.isdigit():
+        ids = [int(movie_id)]
+    elif von_reihe.isdigit() and (src := db.reihe(int(von_reihe))):
+        ids = [m["id"] for m in db.reihe_members(src)]
+    db.add_to_reihe(reihe_id, ids)
+    if zurueck == "film" and movie_id.isdigit():
+        return go(request, f"/film/{movie_id}")
+    return go(request, f"/reihe/{reihe_id}")
+
+
+@app.post("/reihe/{reihe_id}/titel/{movie_id}/entfernen")
+async def reihe_remove(request: Request, reihe_id: int, movie_id: int, zurueck: str = Form("")):
+    db.remove_from_reihe(reihe_id, movie_id)
+    return go(request, f"/film/{movie_id}" if zurueck == "film" else f"/reihe/{reihe_id}")
+
+
+@app.post("/reihe/{reihe_id}/titel/{movie_id}/schieben")
+async def reihe_move(request: Request, reihe_id: int, movie_id: int, richtung: str = Form("")):
+    db.move_in_reihe(reihe_id, movie_id, -1 if richtung == "vor" else 1)
+    return go(request, f"/reihe/{reihe_id}#bearbeiten")
+
+
+def _drop_cover(r: dict) -> None:
+    if r.get("cover"):
+        try:
+            (COVER_DIR / r["cover"]).unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+@app.post("/reihe/{reihe_id}/titelbild")
+async def reihe_cover(request: Request, reihe_id: int, file: UploadFile):
+    r = db.reihe(reihe_id)
+    if not r:
+        return go(request, "/reihen")
+    raw = await file.read(MAX_COVER_BYTES + 1)
+    ext = _image_ext(raw)
+    if len(raw) > MAX_COVER_BYTES:
+        return go(request, f"/reihe/{reihe_id}?fehler=gross")
+    if not ext:
+        return go(request, f"/reihe/{reihe_id}?fehler=format")
+    COVER_DIR.mkdir(parents=True, exist_ok=True)
+    name = f"reihe-{reihe_id}-{os.urandom(4).hex()}.{ext}"   # neuer Name, damit kein alter Stand im Cache hängt
+    (COVER_DIR / name).write_bytes(raw)
+    _drop_cover(r)
+    db.set_reihe_cover(reihe_id, name)
+    return go(request, f"/reihe/{reihe_id}")
+
+
+@app.post("/reihe/{reihe_id}/titelbild/loeschen")
+async def reihe_cover_delete(request: Request, reihe_id: int):
+    r = db.reihe(reihe_id)
+    if r:
+        _drop_cover(r)
+        db.set_reihe_cover(reihe_id, None)
+    return go(request, f"/reihe/{reihe_id}")
+
+
+@app.get("/titelbild/{name}")
+async def cover_file(name: str):
+    import re
+    path = COVER_DIR / name
+    if not re.fullmatch(r"reihe-\d+-[0-9a-f]{8}\.(jpg|png|webp)", name) or not path.is_file():
+        return Response(status_code=404)
+    ext = name.rsplit(".", 1)[-1]
+    return Response(path.read_bytes(), media_type=COVER_TYPES[ext],
+                    headers={"Cache-Control": "private, max-age=31536000, immutable",
+                             "X-Content-Type-Options": "nosniff"})
 
 
 # ---------------- Daten ----------------

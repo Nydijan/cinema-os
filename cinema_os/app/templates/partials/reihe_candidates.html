@@ -1,0 +1,10 @@
+{% if found %}
+<div class="cand">{% for m in found %}
+  <form method="post" action="{{ base }}/reihe/{{ r.id }}/titel" class="cand-row">
+    <input type="hidden" name="movie_id" value="{{ m.id }}">
+    {% if m.poster_path %}<img src="{{ poster(m.poster_path, 'w92') }}" alt="">{% else %}<span class="ph"></span>{% endif %}
+    <span class="ct">{{ m.title }}{% if m.year %} <span class="muted">({{ m.year }})</span>{% endif %}</span>
+    <button class="btn sm">+ Hinzufügen</button>
+  </form>{% endfor %}
+</div>
+{% elif q|length >= 2 %}<p class="muted small">Nichts in der Sammlung gefunden.</p>{% endif %}

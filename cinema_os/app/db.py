@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS movies (
     poster_path TEXT,
     backdrop_path TEXT,
     collection_name TEXT,
+    collection_id INTEGER,
     rating REAL,
     trailer_key TEXT,
     watched INTEGER DEFAULT 0,
@@ -98,6 +99,27 @@ CREATE TABLE IF NOT EXISTS movie_tags (
     tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
     added_at TEXT NOT NULL,
     PRIMARY KEY (movie_id, tag_id)
+);
+-- Reihen: automatisch aus TMDB-Collections (kind='tmdb') oder selbst angelegte Universen (kind='eigen').
+CREATE TABLE IF NOT EXISTS reihen (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL DEFAULT 'eigen',
+    tmdb_id INTEGER UNIQUE,
+    name TEXT NOT NULL,
+    overview TEXT,
+    poster_path TEXT,
+    backdrop_path TEXT,
+    cover TEXT,
+    parts TEXT,
+    fetched_at TEXT,
+    sort TEXT NOT NULL DEFAULT 'year',
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS reihe_movies (
+    reihe_id INTEGER NOT NULL REFERENCES reihen(id) ON DELETE CASCADE,
+    movie_id INTEGER NOT NULL REFERENCES movies(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (reihe_id, movie_id)
 );
 """
 
@@ -178,6 +200,9 @@ class Database:
                 c.execute("ALTER TABLE editions ADD COLUMN ean TEXT")
             if "season" not in cols:
                 c.execute("ALTER TABLE editions ADD COLUMN season TEXT")
+            if "collection_id" not in {r["name"] for r in c.execute("PRAGMA table_info(movies)")}:
+                c.execute("ALTER TABLE movies ADD COLUMN collection_id INTEGER")
+            c.execute("CREATE INDEX IF NOT EXISTS idx_movies_collection ON movies(collection_id)")
             icols = {r["name"] for r in c.execute("PRAGMA table_info(imports)")}
             if "match_media" not in icols:
                 c.execute("ALTER TABLE imports ADD COLUMN match_media TEXT")
@@ -208,14 +233,14 @@ class Database:
             cur = c.execute(
                 """INSERT INTO movies (tmdb_id, media, imdb_id, seasons, title, original_title, year, runtime, overview,
                    genres, director, cast, poster_path, backdrop_path, collection_name, rating, trailer_key,
-                   added_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   added_at, updated_at, collection_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     data.get("tmdb_id"), media, data.get("imdb_id"), data.get("seasons"),
                     data["title"], data.get("original_title"), data.get("year"),
                     data.get("runtime"), data.get("overview"), json.dumps(data.get("genres") or []),
                     data.get("director"), json.dumps(data.get("cast") or []), data.get("poster_path"),
                     data.get("backdrop_path"), data.get("collection_name"), data.get("rating"),
-                    data.get("trailer_key"), ts, ts,
+                    data.get("trailer_key"), ts, ts, data.get("collection_id"),
                 ),
             )
             return cur.lastrowid
@@ -251,11 +276,12 @@ class Database:
             c.execute(
                 """UPDATE movies SET tmdb_id=?, media=?, imdb_id=?, seasons=?, omdb=NULL, title=?, original_title=?,
                    year=?, runtime=?, overview=?, genres=?, director=?, cast=?, poster_path=?, backdrop_path=?,
-                   collection_name=?, rating=?, trailer_key=?, updated_at=? WHERE id=?""",
+                   collection_name=?, rating=?, trailer_key=?, updated_at=?, collection_id=? WHERE id=?""",
                 (data.get("tmdb_id"), media, data.get("imdb_id"), data.get("seasons"), data["title"], data.get("original_title"), data.get("year"), data.get("runtime"),
                  data.get("overview"), json.dumps(data.get("genres") or []), data.get("director"),
                  json.dumps(data.get("cast") or []), data.get("poster_path"), data.get("backdrop_path"),
-                 data.get("collection_name"), data.get("rating"), data.get("trailer_key"), now(), movie_id))
+                 data.get("collection_name"), data.get("rating"), data.get("trailer_key"), now(),
+                 data.get("collection_id"), movie_id))
             return movie_id
 
     def delete_movie(self, movie_id: int) -> None:
@@ -268,7 +294,7 @@ class Database:
 
     def list_movies(self, q: str = "", genre: str = "", source: str = "", sort: str = "added",
                     only_owned: bool = False, tag: int | None = None, limit: int | None = None,
-                    media: str = "") -> list[dict]:
+                    media: str = "", reihe: int | None = None) -> list[dict]:
         sql = """SELECT m.*, GROUP_CONCAT(DISTINCT e.source) AS sources,
                         MAX(CASE WHEN e.video='4K' THEN 1 ELSE 0 END) AS has_4k,
                         MAX(CASE WHEN e.kind='kauf' THEN 1 ELSE 0 END) AS owned
@@ -291,6 +317,10 @@ class Database:
         if media in ("movie", "tv"):
             where.append("m.media=?")
             args.append(media)
+        if reihe:
+            where.append("(m.id IN (SELECT movie_id FROM reihe_movies WHERE reihe_id=?) OR m.collection_id IN "
+                         "(SELECT tmdb_id FROM reihen WHERE id=? AND kind='tmdb'))")
+            args += [reihe, reihe]
         if where:
             sql += " WHERE " + " AND ".join(where)
         sql += " GROUP BY m.id ORDER BY " + {
@@ -320,6 +350,157 @@ class Database:
             for (g,) in c.execute("SELECT genres FROM movies"):
                 found.update(json.loads(g or "[]"))
         return sorted(found)
+
+    # ---------- Reihen & Universen ----------
+    def set_collection(self, movie_id: int, collection_id: int | None, name: str | None) -> None:
+        with self.conn() as c:
+            c.execute("UPDATE movies SET collection_id=?, collection_name=COALESCE(?, collection_name) WHERE id=?",
+                      (collection_id or 0, name, movie_id))   # 0 = geprüft, gehört zu keiner Reihe
+
+    def movies_without_collection_id(self) -> list[dict]:
+        with self.conn() as c:
+            return [dict(r) for r in c.execute(
+                "SELECT id, tmdb_id FROM movies WHERE media='movie' AND tmdb_id IS NOT NULL "
+                "AND collection_name IS NOT NULL AND collection_id IS NULL")]
+
+    def collection_ids(self) -> list[tuple[int, str]]:
+        with self.conn() as c:
+            return [(r[0], r[1]) for r in c.execute(
+                "SELECT collection_id, MAX(collection_name) FROM movies WHERE collection_id > 0 GROUP BY collection_id")]
+
+    def ensure_tmdb_reihe(self, tmdb_id: int, name: str) -> int:
+        with self.conn() as c:
+            row = c.execute("SELECT id FROM reihen WHERE tmdb_id=?", (tmdb_id,)).fetchone()
+            if row:
+                return row[0]
+            return c.execute("INSERT INTO reihen (kind, tmdb_id, name, created_at) VALUES ('tmdb',?,?,?)",
+                             (tmdb_id, name or f"Reihe {tmdb_id}", now())).lastrowid
+
+    def set_reihe_tmdb(self, reihe_id: int, data: dict) -> None:
+        with self.conn() as c:
+            c.execute("""UPDATE reihen SET name=COALESCE(?, name), overview=?, poster_path=?, backdrop_path=?,
+                         parts=?, fetched_at=? WHERE id=?""",
+                      (data.get("name"), data.get("overview"), data.get("poster_path"), data.get("backdrop_path"),
+                       json.dumps(data.get("parts") or []), now(), reihe_id))
+
+    def add_reihe(self, name: str) -> int | None:
+        name = name.strip()[:60]
+        if not name:
+            return None
+        with self.conn() as c:
+            row = c.execute("SELECT id FROM reihen WHERE kind='eigen' AND name=? COLLATE NOCASE", (name,)).fetchone()
+            if row:
+                return row[0]
+            return c.execute("INSERT INTO reihen (kind, name, created_at) VALUES ('eigen',?,?)",
+                             (name, now())).lastrowid
+
+    def update_reihe(self, reihe_id: int, name: str | None = None, sort: str | None = None) -> None:
+        with self.conn() as c:
+            if name and name.strip():
+                c.execute("UPDATE reihen SET name=? WHERE id=? AND kind='eigen'", (name.strip()[:60], reihe_id))
+            if sort in ("year", "manual"):
+                c.execute("UPDATE reihen SET sort=? WHERE id=?", (sort, reihe_id))
+
+    def set_reihe_cover(self, reihe_id: int, cover: str | None) -> None:
+        with self.conn() as c:
+            c.execute("UPDATE reihen SET cover=? WHERE id=?", (cover, reihe_id))
+
+    def delete_reihe(self, reihe_id: int) -> None:
+        with self.conn() as c:
+            c.execute("DELETE FROM reihen WHERE id=? AND kind='eigen'", (reihe_id,))
+
+    def reihe(self, reihe_id: int) -> dict | None:
+        with self.conn() as c:
+            row = c.execute("SELECT * FROM reihen WHERE id=?", (reihe_id,)).fetchone()
+        return _reihe(row) if row else None
+
+    def reihen(self) -> list[dict]:
+        """Alle Reihen mit mindestens einem eigenen Titel (eigene Universen immer)."""
+        with self.conn() as c:
+            rows = [_reihe(r) for r in c.execute("SELECT * FROM reihen ORDER BY kind='tmdb', name COLLATE NOCASE")]
+            for r in rows:
+                if r["kind"] == "tmdb":
+                    q = ("SELECT poster_path FROM movies WHERE collection_id=? ORDER BY year", (r["tmdb_id"],))
+                else:
+                    q = ("SELECT m.poster_path FROM reihe_movies rm JOIN movies m ON m.id=rm.movie_id "
+                         "WHERE rm.reihe_id=? ORDER BY " + ("rm.position" if r["sort"] == "manual" else "m.year"),
+                         (r["id"],))
+                posters = [p[0] for p in c.execute(*q)]
+                r["count"], r["posters"] = len(posters), [p for p in posters if p][:3]
+        return [r for r in rows if r["kind"] == "eigen" or r["count"]]
+
+    def reihe_for_movie(self, movie: dict) -> dict | None:
+        if not movie.get("collection_id"):
+            return None
+        with self.conn() as c:
+            row = c.execute("SELECT * FROM reihen WHERE tmdb_id=?", (movie["collection_id"],)).fetchone()
+        return _reihe(row) if row else None
+
+    def universes_for_movie(self, movie_id: int) -> list[int]:
+        with self.conn() as c:
+            return [r[0] for r in c.execute("SELECT reihe_id FROM reihe_movies WHERE movie_id=?", (movie_id,))]
+
+    def add_to_reihe(self, reihe_id: int, movie_ids: list[int]) -> int:
+        added = 0
+        with self.conn() as c:
+            if not c.execute("SELECT 1 FROM reihen WHERE id=? AND kind='eigen'", (reihe_id,)).fetchone():
+                return 0
+            pos = c.execute("SELECT COALESCE(MAX(position), 0) FROM reihe_movies WHERE reihe_id=?",
+                            (reihe_id,)).fetchone()[0]
+            for mid in movie_ids:
+                pos += 1
+                added += c.execute("INSERT OR IGNORE INTO reihe_movies (reihe_id, movie_id, position) "
+                                   "SELECT ?, id, ? FROM movies WHERE id=?", (reihe_id, pos, mid)).rowcount
+        return added
+
+    def remove_from_reihe(self, reihe_id: int, movie_id: int) -> None:
+        with self.conn() as c:
+            c.execute("DELETE FROM reihe_movies WHERE reihe_id=? AND movie_id=?", (reihe_id, movie_id))
+
+    def move_in_reihe(self, reihe_id: int, movie_id: int, step: int) -> None:
+        """Verschiebt einen Titel um eine Stelle (step -1 = nach vorn) und schaltet auf eigene Reihenfolge."""
+        with self.conn() as c:
+            order = [r[0] for r in c.execute(
+                "SELECT rm.movie_id FROM reihe_movies rm JOIN movies m ON m.id=rm.movie_id WHERE rm.reihe_id=? "
+                "ORDER BY " + ("rm.position" if self._sort(c, reihe_id) == "manual" else "m.year, m.title"),
+                (reihe_id,))]
+            if movie_id not in order:
+                return
+            i = order.index(movie_id)
+            j = max(0, min(len(order) - 1, i + step))
+            order.insert(j, order.pop(i))
+            for pos, mid in enumerate(order, 1):
+                c.execute("UPDATE reihe_movies SET position=? WHERE reihe_id=? AND movie_id=?", (pos, reihe_id, mid))
+            c.execute("UPDATE reihen SET sort='manual' WHERE id=?", (reihe_id,))
+
+    @staticmethod
+    def _sort(c, reihe_id: int) -> str:
+        row = c.execute("SELECT sort FROM reihen WHERE id=?", (reihe_id,)).fetchone()
+        return row[0] if row else "year"
+
+    def reihe_members(self, reihe: dict) -> list[dict]:
+        movies = self.list_movies(reihe=reihe["id"], sort="year")
+        if reihe["kind"] == "eigen" and reihe["sort"] == "manual":
+            with self.conn() as c:
+                pos = dict(c.execute("SELECT movie_id, position FROM reihe_movies WHERE reihe_id=?", (reihe["id"],)))
+            movies.sort(key=lambda m: pos.get(m["id"], 0))
+        else:
+            movies.sort(key=lambda m: (m.get("year") or 9999, m["title"]))
+        return movies
+
+    def grouping(self) -> dict[int, dict]:
+        """Film-ID → Reihe für die zusammengefasste Sammlung. Eigene Universen gehen TMDB-Reihen vor."""
+        out: dict[int, dict] = {}
+        with self.conn() as c:
+            reihen = {r["id"]: _reihe(r) for r in c.execute("SELECT * FROM reihen")}
+            for rid, mid in c.execute("SELECT rm.reihe_id, rm.movie_id FROM reihe_movies rm "
+                                      "JOIN reihen r ON r.id=rm.reihe_id ORDER BY r.created_at, r.id"):
+                out.setdefault(mid, reihen[rid])
+            by_tmdb = {r["tmdb_id"]: r for r in reihen.values() if r["kind"] == "tmdb"}
+            for mid, cid in c.execute("SELECT id, collection_id FROM movies WHERE collection_id > 0"):
+                if cid in by_tmdb:
+                    out.setdefault(mid, by_tmdb[cid])
+        return out
 
     # ---------- Kategorien ----------
     def tags(self) -> list[dict]:
@@ -514,6 +695,10 @@ class Database:
                 "editions": [dict(r) for r in c.execute("SELECT * FROM editions ORDER BY id")],
                 "tags": [dict(r) for r in c.execute("SELECT * FROM tags ORDER BY position")],
                 "movie_tags": [dict(r) for r in c.execute("SELECT * FROM movie_tags")],
+                "reihen": [dict(r) for r in c.execute(
+                    "SELECT id, name, sort, overview FROM reihen WHERE kind='eigen' ORDER BY id")],
+                "reihe_movies": [dict(r) for r in c.execute(
+                    "SELECT rm.* FROM reihe_movies rm JOIN reihen r ON r.id=rm.reihe_id WHERE r.kind='eigen'")],
             }
 
     def import_data(self, payload: dict) -> int:
@@ -533,6 +718,15 @@ class Database:
                 if mt["movie_id"] in id_map and tag_map.get(mt["tag_id"]):
                     c.execute("INSERT OR IGNORE INTO movie_tags VALUES (?,?,?)",
                               (id_map[mt["movie_id"]], tag_map[mt["tag_id"]], mt.get("added_at") or now()))
+        reihe_map = {}
+        for r in payload.get("reihen", []):
+            rid = self.add_reihe(str(r.get("name") or ""))
+            if rid:
+                reihe_map[r["id"]] = rid
+                self.update_reihe(rid, sort=r.get("sort"))
+        for rm in sorted(payload.get("reihe_movies", []), key=lambda x: x.get("position") or 0):
+            if rm["movie_id"] in id_map and reihe_map.get(rm["reihe_id"]):
+                self.add_to_reihe(reihe_map[rm["reihe_id"]], [id_map[rm["movie_id"]]])
         return added
 
     def find_by_tmdb(self, tmdb_id, media: str = "movie") -> int | None:
@@ -559,6 +753,15 @@ class Database:
             return c.execute(
                 "SELECT 1 FROM editions WHERE movie_id=? AND source=? AND COALESCE(order_id,'')=COALESCE(?, '')",
                 (movie_id, e.get("source"), e.get("order_id"))).fetchone() is not None
+
+
+def _reihe(row) -> dict:
+    r = dict(row)
+    try:
+        r["parts"] = json.loads(r["parts"]) if r.get("parts") else []
+    except ValueError:
+        r["parts"] = []
+    return r
 
 
 def _movie(row) -> dict:

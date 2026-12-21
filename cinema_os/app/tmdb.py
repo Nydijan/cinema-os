@@ -120,6 +120,11 @@ def box_query(title: str) -> str:
     return re.sub(r"\s+", " ", t).strip(" -–:,") or clean_title(title)
 
 
+def _today() -> str:
+    from datetime import date
+    return date.today().isoformat()
+
+
 class TMDBError(Exception):
     pass
 
@@ -198,10 +203,21 @@ class TMDB:
         d = await self._get(f"/collection/{collection_id}")
         parts = [{"tmdb_id": p["id"], "title": p.get("title") or p.get("original_title"),
                   "year": int(p["release_date"][:4]) if p.get("release_date") else None,
-                  "poster": poster_url(p.get("poster_path"), "w185"), "released": bool(p.get("release_date"))}
+                  "poster": poster_url(p.get("poster_path"), "w185"),
+                  "released": bool(p.get("release_date")) and p["release_date"] <= _today()}
                  for p in d.get("parts", [])]
         parts.sort(key=lambda p: (p["year"] or 9999))
-        return {"id": d.get("id"), "name": d.get("name"), "parts": parts}
+        by_id = {r["id"]: r for r in d.get("parts", [])}
+        for p in parts:
+            p["poster_path"] = by_id.get(p["tmdb_id"], {}).get("poster_path")
+        return {"id": d.get("id"), "name": d.get("name"), "parts": parts, "overview": d.get("overview"),
+                "poster_path": d.get("poster_path"), "backdrop_path": d.get("backdrop_path")}
+
+    async def collection_of(self, tmdb_id: int) -> tuple[int | None, str | None]:
+        """Zu welcher TMDB-Reihe gehört ein Film? (für ältere Einträge ohne gespeicherte ID)"""
+        d = await self._get(f"/movie/{tmdb_id}")
+        c = d.get("belongs_to_collection") or {}
+        return c.get("id"), c.get("name")
 
     async def details(self, tmdb_id: int, media: str = "movie") -> dict:
         if media == "tv":
@@ -226,6 +242,7 @@ class TMDB:
             "poster_path": d.get("poster_path"),
             "backdrop_path": d.get("backdrop_path"),
             "collection_name": (d.get("belongs_to_collection") or {}).get("name"),
+            "collection_id": (d.get("belongs_to_collection") or {}).get("id"),
             "rating": d.get("vote_average"),
             "trailer_key": trailers[0]["key"] if trailers else None,
             "imdb_id": d.get("imdb_id") or None,

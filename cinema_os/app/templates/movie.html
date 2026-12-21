@@ -23,9 +23,10 @@
       <dl class="facts">
         {% if m.director %}<dt>{{ 'Idee' if m.media == 'tv' else 'Regie' }}</dt><dd>{{ m.director }}</dd>{% endif %}
         {% if m.cast %}<dt>Besetzung</dt><dd>{{ m.cast[:6]|join(', ') }}</dd>{% endif %}
-        {% if m.collection_name %}<dt>Filmreihe</dt><dd>{{ m.collection_name }}</dd>{% endif %}
+        {% if m.collection_name %}<dt>Filmreihe</dt><dd>{% if tmdb_reihe %}<a class="link" href="{{ base }}/reihe/{{ tmdb_reihe.id }}">{{ tmdb_reihe.name }} →</a>{% else %}{{ m.collection_name }}{% endif %}</dd>{% endif %}
       </dl>
       {% include "partials/movie_tags.html" %}
+      {% include "partials/movie_reihen.html" %}
       <div class="actions">
         {% set best = best_edition(m) %}
         {% if best %}

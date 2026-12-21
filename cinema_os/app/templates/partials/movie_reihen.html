@@ -1,0 +1,20 @@
+<div class="chips reihen-chips" id="movie-reihen">
+  {% if tmdb_reihe %}<a class="chip rchip" href="{{ base }}/reihe/{{ tmdb_reihe.id }}">▤ {{ tmdb_reihe.name }}</a>{% endif %}
+  {% for u in universes if u.id in in_universes %}
+  <span class="chip rchip on"><a href="{{ base }}/reihe/{{ u.id }}">◈ {{ u.name }}</a>
+    <form method="post" action="{{ base }}/reihe/{{ u.id }}/titel/{{ m.id }}/entfernen"><input type="hidden" name="zurueck" value="film"><button title="Aus „{{ u.name }}“ nehmen">✕</button></form></span>
+  {% endfor %}
+  <details class="chip ghost add-uni">
+    <summary>+ Universum</summary>
+    <div class="add-uni-pop">
+      {% for u in universes if u.id not in in_universes %}
+      <form method="post" action="{{ base }}/reihe/{{ u.id }}/titel"><input type="hidden" name="movie_id" value="{{ m.id }}"><input type="hidden" name="zurueck" value="film"><button class="btn sm ghost">{{ u.name }}</button></form>
+      {% endfor %}
+      <form method="post" action="{{ base }}/reihen" class="inline">
+        <input type="hidden" name="movie_id" value="{{ m.id }}">
+        <input name="name" maxlength="60" placeholder="Neues Universum …" required>
+        <button class="btn sm gold">Anlegen</button>
+      </form>
+    </div>
+  </details>
+</div>

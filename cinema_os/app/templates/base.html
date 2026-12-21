@@ -20,6 +20,8 @@
       </div>{% endif %}
       <a href="{{ base }}/sammlung" data-sammlung class="{{ 'on' if page == 'collection' and not kategorie }}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="16" rx="1"/><path d="M17.5 5l3.5 1-4 14-3.5-1z"/></svg>Sammlung</a>
+      <a href="{{ base }}/reihen" class="{{ 'on' if page == 'reihen' }}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="8" y="3" width="12" height="16" rx="1.5"/><path d="M5 6v14a1 1 0 001 1h10"/></svg>Reihen</a>
       <a href="{{ base }}/hinzufuegen" class="{{ 'on' if page == 'add' }}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Hinzufügen</a>
       <a href="{{ base }}/import" class="{{ 'on' if page == 'import' }}">
