@@ -98,3 +98,27 @@ def test_omdb_off_without_key(client):
     client.post("/hinzufuegen", data={"tmdb_id": "253412", "media": "movie", "source": "apple", "kind": "kauf"})
     mid = client.main.db.list_movies()[0]["id"]
     assert "class=\"ratings\"" not in client.get(f"/film/{mid}").text
+
+
+def test_disc_api(client):
+    db = client.main.db
+    client.post("/hinzufuegen", data={"tmdb_id": "253412", "media": "movie", "source": "apple", "kind": "kauf"})
+    r = client.get("/api/suche", params={"q": "Everest"}).json()
+    assert r["results"][0]["tmdb_id"] == 253412 and r["results"][0]["owned_id"]
+    items = [{"tmdb_id": 253412, "source": "dvd", "label": "Everest DVD"},
+             {"tmdb_id": 76479, "media": "tv", "source": "dvd", "season": "2"},
+             {"title": "Beast You!", "year": 1988, "source": "dvd", "note": "eingeschweißt"},
+             {"source": "dvd"}]
+    dry = client.post("/api/discs", json={"items": items, "dry_run": True}).json()
+    assert [x["status"] for x in dry["results"]] == ["würde ergänzt", "würde neu angelegt", "würde neu angelegt", "fehler"]
+    assert db.stats()["movies"] == 1
+    res = client.post("/api/discs", json={"items": items}).json()
+    assert res["counts"] == {"ergänzt": 1, "neu": 2, "fehler": 1}
+    again = client.post("/api/discs", json={"items": items[:2]}).json()
+    assert again["counts"] == {"schon vorhanden": 2}
+    ev = db.get_movie(db.find_by_tmdb(253412))
+    assert {e["source"] for e in ev["editions"]} == {"apple", "dvd"}
+    coll = client.get("/api/sammlung", params={"q": "Boys"}).json()["results"][0]
+    assert coll["media"] == "tv" and coll["editions"][0]["season"] == "2"
+    assert client.post("/api/discs", json={"items": []}).status_code == 400
+    assert client.post("/api/discs", json={"items": [{}] * 101}).status_code == 400

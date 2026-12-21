@@ -753,6 +753,98 @@ async def import_json(request: Request, file: UploadFile):
     return go(request, f"/einstellungen?importiert={added}")
 
 
+# ---------------- Schnittstelle zum Erfassen (nur hinzufügen) ----------------
+@app.get("/api/suche")
+async def api_search(q: str = "", tv: int = 1, jahr: int | None = None):
+    if not tmdb or not q.strip():
+        return JSONResponse({"results": [], "error": None if tmdb else "Kein TMDB-Token"})
+    try:
+        res = await tmdb.search(q.strip()[:120], jahr, tv=bool(tv))
+    except TMDBError as e:
+        return JSONResponse({"results": [], "error": str(e)}, status_code=502)
+    for r in res:
+        r["owned_id"] = db.find_by_tmdb(r["tmdb_id"], r["media"])
+        r.pop("overview", None)
+    return JSONResponse({"results": res[:10]})
+
+
+@app.get("/api/sammlung")
+async def api_collection(q: str = "", media: str = ""):
+    rows = db.list_movies(q=q.strip()[:120], only_owned=False, media=media if media in ("movie", "tv") else "",
+                          limit=25)
+    out = []
+    for r in rows:
+        full = db.get_movie(r["id"])
+        out.append({"id": r["id"], "title": r["title"], "year": r.get("year"), "media": full.get("media"),
+                    "tmdb_id": full.get("tmdb_id"),
+                    "editions": [{k: e.get(k) for k in ("source", "kind", "season", "cut", "steelbook")}
+                                 for e in full["editions"]]})
+    return JSONResponse({"results": out})
+
+
+@app.post("/api/discs")
+async def api_add_discs(request: Request):
+    """Mehrere Disc-Versionen anlegen. Bestehendes wird nie verändert oder gelöscht;
+    gibt es beim Film schon eine Version mit gleicher Quelle (und Staffel), wird übersprungen."""
+    try:
+        body = await request.json()
+    except ValueError:
+        return JSONResponse({"error": "JSON erwartet"}, status_code=400)
+    items = body.get("items") if isinstance(body, dict) else None
+    if not isinstance(items, list) or not items or len(items) > 100:
+        return JSONResponse({"error": "items: 1–100 Einträge"}, status_code=400)
+    dry = bool(body.get("dry_run"))
+    results = []
+    for it in items:
+        if not isinstance(it, dict):
+            results.append({"status": "fehler", "error": "Eintrag ist kein Objekt"})
+            continue
+        media = "tv" if it.get("media") == "tv" else "movie"
+        source = it.get("source") if it.get("source") in ("uhd", "bluray", "dvd", "other") else "dvd"
+        season = str(it.get("season") or "").strip()[:20] or None
+        tid = it.get("tmdb_id")
+        tid = int(tid) if str(tid or "").isdigit() else None
+        label = str(it.get("label") or it.get("title") or tid)[:120]
+        try:
+            if tid and tmdb:
+                data = await tmdb.details(tid, media)
+            elif it.get("title"):
+                data = {"title": str(it["title"])[:200], "media": media,
+                        "year": int(it["year"]) if str(it.get("year") or "").isdigit() else None}
+            else:
+                results.append({"label": label, "status": "fehler", "error": "tmdb_id oder title fehlt"})
+                continue
+        except TMDBError as e:
+            results.append({"label": label, "status": "fehler", "error": str(e)})
+            continue
+        existing = db.find_by_tmdb(tid, media) if tid else None
+        if existing:
+            have = db.get_movie(existing)["editions"]
+            if any(e["source"] == source and (e.get("season") or None) == season for e in have):
+                results.append({"label": label, "title": data["title"], "movie_id": existing, "status": "schon vorhanden"})
+                continue
+        if dry:
+            results.append({"label": label, "title": data["title"], "year": data.get("year"),
+                            "status": "würde ergänzt" if existing else "würde neu angelegt"})
+            continue
+        movie_id = db.add_movie(data)
+        db.add_edition(movie_id, {
+            "source": source, "kind": "kauf",
+            "video": {"uhd": "4K", "bluray": "HD", "dvd": "SD"}.get(source),
+            "steelbook": bool(it.get("steelbook")), "cut": (str(it.get("cut") or "").strip()[:60] or None),
+            "season": season if media == "tv" else None, "note": (str(it.get("note") or "").strip()[:300] or None),
+            "ean": (str(it.get("ean") or "").strip()[:14] or None),
+        })
+        results.append({"label": label, "title": data["title"], "year": data.get("year"), "movie_id": movie_id,
+                        "status": "ergänzt" if existing else "neu"})
+    if not dry:
+        changed()
+    counts = {}
+    for r in results:
+        counts[r["status"]] = counts.get(r["status"], 0) + 1
+    return JSONResponse({"counts": counts, "results": results})
+
+
 @app.get("/api/stats")
 async def api_stats():
     return JSONResponse(full_stats())

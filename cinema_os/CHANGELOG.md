@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.2
+
+- Interne Schnittstelle zum Erfassen (nur über Home Assistant): Suche, Abgleich mit der Sammlung und Anlegen von Disc-Versionen. Fügt nur hinzu, überspringt Doppeltes, löscht nichts.
+
 ## 0.6.1
 
 - Regalfoto: „Kamera öffnen“ nimmt Fotos direkt in Cinema OS auf (funktioniert auch in der Home-Assistant-App, die keine Dateiauswahl öffnet).
