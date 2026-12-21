@@ -1,6 +1,6 @@
 # Cinema OS
 
-Deine Filmsammlung in Home Assistant: digitale Käufe von Apple TV und Prime Video, später auch Blu-ray, UHD und DVD.
+Deine Film- und Seriensammlung in Home Assistant: Käufe bei Apple TV und Prime Video, Blu-rays, 4K UHDs, DVDs und mehr.
 
 ## Einrichtung
 
@@ -48,7 +48,6 @@ Postfach eintragen in Cinema OS unter **Setup → Postfächer**: Anzeigename, IM
 
 Bei web.de und GMX muss der IMAP-Zugriff in den Postfach-Einstellungen eingeschaltet sein. Cinema OS liest nur, es verändert, verschiebt oder markiert keine Mails.
 `mail_since` legt fest, ab welchem Datum Belege gelesen werden. Mails werden standardmäßig nur abgerufen, wenn du in der Prüfliste auf „Abrufen“ klickst. Wer einen festen Takt möchte, trägt bei `mail_interval` den Abstand in Minuten ein (mindestens 10, `0` = nur auf Knopfdruck).
-`mail_since` legt fest, ab welchem Datum Belege gelesen werden. `mail_interval` ist der Abstand zwischen zwei Abrufen in Minuten.
 
 ## Abspielen
 
@@ -72,3 +71,15 @@ oder `komplett`). Serienkäufe aus Belegen werden automatisch zugeordnet.
 
 Mit einem kostenlosen Schlüssel von omdbapi.com (Option `omdb_key`) zeigt die Filmseite IMDb-, Rotten-Tomatoes- und
 Metacritic-Wertungen. Sie werden beim Öffnen eines Films geholt und 30 Tage zwischengespeichert.
+
+## Kategorien, Reihen und Universen
+
+- **Kategorien** legst du unter Setup an und weist sie auf der Filmseite zu. Höchstens drei Kategorien erscheinen auf
+  Home, alle stehen in der Seitenleiste.
+- **Filmreihen** erkennt Cinema OS selbst über TMDB. Die Seite einer Reihe zeigt alle Teile in der richtigen Reihenfolge.
+  Fehlende Teile sind blass dargestellt und lassen sich von dort hinzufügen.
+- **Universen** legst du unter „Reihen“ oder auf einer Filmseite an. Du kannst einzelne Filme und Serien aufnehmen oder
+  ganze Reihen übernehmen. Sortiert wird nach Jahr oder in deiner eigenen Reihenfolge.
+- **Titelbild:** Auf der Seite einer Reihe gibt es unter „Bearbeiten“ einen Upload, im Hochformat 2 : 3
+  (JPG, PNG oder WebP, höchstens 10 MB).
+- In der Sammlung fasst der Schalter **„Reihen zusammenfassen“** Reihen und Universen zu je einer Kachel zusammen.
