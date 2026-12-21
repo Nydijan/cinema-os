@@ -1045,7 +1045,9 @@ async def api_add_discs(request: Request):
             results.append({"status": "fehler", "error": "Eintrag ist kein Objekt"})
             continue
         media = "tv" if it.get("media") == "tv" else "movie"
-        source = it.get("source") if it.get("source") in ("uhd", "bluray", "dvd", "other") else "dvd"
+        source = it.get("source") if it.get("source") in ("uhd", "bluray", "dvd", "other", "apple", "amazon") else "dvd"
+        from .player import normalize_link
+        link = normalize_link(str(it.get("link") or ""))[:500] or None
         season = str(it.get("season") or "").strip()[:20] or None
         tid = it.get("tmdb_id")
         tid = int(tid) if str(tid or "").isdigit() else None
@@ -1075,7 +1077,9 @@ async def api_add_discs(request: Request):
         movie_id = db.add_movie(data)
         db.add_edition(movie_id, {
             "source": source, "kind": "kauf",
-            "video": {"uhd": "4K", "bluray": "HD", "dvd": "SD"}.get(source),
+            "video": (it.get("video") if it.get("video") in ("4K", "HD", "SD") else None)
+                     or {"uhd": "4K", "bluray": "HD", "dvd": "SD"}.get(source),
+            "deep_link": link,
             "steelbook": bool(it.get("steelbook")), "cut": (str(it.get("cut") or "").strip()[:60] or None),
             "season": season if media == "tv" else None, "note": (str(it.get("note") or "").strip()[:300] or None),
             "ean": (str(it.get("ean") or "").strip()[:14] or None),

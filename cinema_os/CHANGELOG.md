@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.7
+
+- Interne Erfassungs-Schnittstelle nimmt auch Streaming-Käufe (Apple TV, Prime Video) mit Abspiel-Link und Bildqualität an.
+- Dokumentation: Kategorien, Reihen und Universen beschrieben.
+
 ## 0.6.6
 
 - „Sammlung“ im Menü zeigt immer die ganze Sammlung, auch wenn vorher eine Kategorie geöffnet war (andere Filter und Sortierung bleiben erhalten).

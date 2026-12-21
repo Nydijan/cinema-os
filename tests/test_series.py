@@ -120,6 +120,11 @@ def test_disc_api(client):
     assert {e["source"] for e in ev["editions"]} == {"apple", "dvd"}
     coll = client.get("/api/sammlung", params={"q": "Boys"}).json()["results"][0]
     assert coll["media"] == "tv" and coll["editions"][0]["season"] == "2"
+    prime = client.post("/api/discs", json={"items": [{"tmdb_id": 253412, "source": "amazon", "video": "4K",
+        "link": "https://www.amazon.de/gp/video/detail/B0FV82GVDT?ref_=x"}]}).json()
+    assert prime["counts"] == {"ergänzt": 1}
+    ed = [e for e in db.get_movie(db.find_by_tmdb(253412))["editions"] if e["source"] == "amazon"][0]
+    assert ed["video"] == "4K" and ed["deep_link"] == "https://app.primevideo.com/detail?asin=B0FV82GVDT"
     assert client.post("/api/discs", json={"items": []}).status_code == 400
     assert client.post("/api/discs", json={"items": [{}] * 101}).status_code == 400
 
