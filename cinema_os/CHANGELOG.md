@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.6
+
+- „Sammlung“ im Menü zeigt immer die ganze Sammlung, auch wenn vorher eine Kategorie geöffnet war (andere Filter und Sortierung bleiben erhalten).
+
 ## 0.6.5
 
 - Universen: mehrere Titel auf einmal hinzufügen (Häkchen, „Alle auswählen“).

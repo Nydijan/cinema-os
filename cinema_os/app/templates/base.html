@@ -47,7 +47,15 @@ document.addEventListener("click", function (e) {
   }
   try {
     const s = JSON.parse(sessionStorage.getItem("cinema_os_sammlung") || "null");
-    if (s && s.url && s.url.split("?")[0] === new URL(a.href).pathname) { e.preventDefault(); location.href = s.url; }
+    if (s && s.url && s.url.split("?")[0] === new URL(a.href).pathname) {
+      const u = new URL(s.url, location.origin);
+      // „Sammlung“ im Menü zeigt immer die ganze Sammlung; eine Kategorie gehört zum eigenen Menüpunkt
+      if (!a.hasAttribute("data-back") && u.searchParams.has("kategorie")) {
+        u.searchParams.delete("kategorie");
+        try { sessionStorage.setItem("cinema_os_sammlung", JSON.stringify({ url: u.pathname + u.search, y: 0 })); } catch (err) {}
+      }
+      e.preventDefault(); location.href = u.pathname + u.search;
+    }
   } catch (err) {}
 });
 </script>
