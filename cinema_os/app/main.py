@@ -122,7 +122,8 @@ def base(request: Request) -> str:
 
 def render(request: Request, name: str, **ctx):
     return templates.TemplateResponse(request, name, {"base": base(request), "tmdb_on": bool(tmdb),
-                                                      "pending_imports": db.import_counts().get("pending", 0), **ctx})
+                                                      "pending_imports": db.import_counts().get("pending", 0),
+                                                      "nav_tags": db.tags(), **ctx})
 
 
 def go(request: Request, path: str):
@@ -130,13 +131,18 @@ def go(request: Request, path: str):
 
 
 # ---------------- Seiten ----------------
+HOME_TAGS = 3   # so viele Kategorien zeigt Home (je eine Spalte)
+HOME_FULL = "Auf Home passen höchstens 3 Kategorien – erst bei einer anderen das Häkchen entfernen."
+
+
 @app.get("/", response_class=HTMLResponse)
 async def home(request: Request):
     galleries = []
-    for tag in db.tags():
-        if tag["on_home"]:
-            galleries.append({"tag": tag, "movies": db.list_movies(tag=tag["id"], sort="tagged", limit=30)})
-    pool = [m for g in galleries for m in g["movies"] if m.get("backdrop_path")]
+    for tag in [t for t in db.tags() if t["on_home"]][:HOME_TAGS]:
+        movies = db.list_movies(tag=tag["id"], sort="tagged", limit=300)
+        galleries.append({"tag": tag, "all": movies,
+                          "movies": random.sample(movies, min(6, len(movies)))})
+    pool = [m for g in galleries for m in g["all"] if m.get("backdrop_path")]
     latest = db.list_movies(only_owned=True, limit=24)
     if pool:
         featured, eyebrow = random.choice(pool), "Aus deinen Lieblingsfilmen"
@@ -301,15 +307,18 @@ async def toggle_tag(request: Request, movie_id: int, tag_id: int):
 
 @app.post("/kategorien")
 async def add_tag(request: Request, name: str = Form(...), color: str = Form(""), on_home: str = Form("")):
-    db.add_tag(name, color or None, bool(on_home))
-    return go(request, "/einstellungen#kategorien")
+    full = bool(on_home) and sum(1 for x in db.tags() if x["on_home"]) >= HOME_TAGS
+    db.add_tag(name, color or None, bool(on_home) and not full)
+    return go(request, "/einstellungen?meldung=" + HOME_FULL + "#kategorien" if full else "/einstellungen#kategorien")
 
 
 @app.post("/kategorien/{tag_id}")
 async def update_tag(request: Request, tag_id: int, name: str = Form(...), color: str = Form("#e8b04a"),
                      on_home: str = Form("")):
-    db.update_tag(tag_id, name, color, bool(on_home))
-    return go(request, "/einstellungen#kategorien")
+    others = sum(1 for x in db.tags() if x["on_home"] and x["id"] != tag_id)
+    full = bool(on_home) and others >= HOME_TAGS
+    db.update_tag(tag_id, name, color, bool(on_home) and not full)
+    return go(request, "/einstellungen?meldung=" + HOME_FULL + "#kategorien" if full else "/einstellungen#kategorien")
 
 
 @app.post("/kategorien/{tag_id}/loeschen")

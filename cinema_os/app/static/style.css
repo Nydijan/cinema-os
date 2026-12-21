@@ -345,3 +345,33 @@ input[type=file] { max-width: 100%; min-width: 0; box-sizing: border-box; }
            padding: 14px; background: linear-gradient(transparent, rgba(0,0,0,.75)); }
 .shots { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 12px; }
 .shots img { width: 96px; height: 64px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+
+/* Kategorien in der Seitenleiste */
+.nav-tags { display: flex; flex-direction: column; gap: 2px; margin: -2px 0 6px 18px; padding-left: 12px; border-left: 1px solid var(--line); }
+.nav-tags a { display: flex; align-items: center; gap: 9px; padding: 6px 10px; font-size: .86rem; color: var(--muted); border-radius: 8px; }
+.nav-tags a:hover, .nav-tags a.on { color: var(--text); background: rgba(255,255,255,.04); }
+.nav-tags .tagdot { width: 8px; height: 8px; border-radius: 50%; background: var(--tag); flex: 0 0 8px; }
+.nav-tags .nt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-tags .nc { font-size: .74rem; opacity: .7; }
+@media (max-width: 760px) { .nav-tags { display: none; } }
+/* Home: drei Spalten aus Kachelpaar + Kategorie */
+.home-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; align-items: start; }
+.home-col { min-width: 0; }
+.stats.pair { grid-template-columns: 1fr 1fr; margin: 10px 0 22px; }
+.gallery-grid.six { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 12px; }
+.gallery-grid.six .poster .t { font-size: .84rem; }
+.gallery-grid.six .poster .s .badge { display: none; }
+.home-col .gallery { margin-bottom: 10px; }
+.home-col .gallery-head h2 { font-size: 1.35rem; }
+.notice.pend { display: block; margin: 8px 0 4px; }
+@media (max-width: 1100px) { .home-cols { grid-template-columns: 1fr; } .gallery-grid.six { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  /* Handy: erst alle Kacheln, dann die Kategorien */
+  .home-cols { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+  .home-col { display: contents; }
+  .stats.pair { order: 0; margin: 0 0 10px; gap: 10px; }
+  .stats.pair .stat { padding: 10px 14px; }
+  .stats.pair .stat b { font-size: 1.7rem; }
+  .home-col .gallery { order: 1; margin: 18px 0 8px; }
+  .gallery-grid.six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

@@ -96,7 +96,7 @@
 
   <div class="panel" id="kategorien">
     <h2>Kategorien</h2>
-    <p class="muted small">Eigene Listen wie „Alltime Favorite“ oder „Guilty Pleasure“. Kategorien mit Häkchen bei „Home“ erscheinen als Galerie auf der Startseite.</p>
+    <p class="muted small">Eigene Listen wie „Alltime Favorite“ oder „Guilty Pleasure“. Höchstens 3 Kategorien mit Häkchen bei „Home“ erscheinen auf der Startseite, alle stehen in der Seitenleiste.</p>
     <div class="tag-list">
       {% for t in tags %}
       <form method="post" action="{{ base }}/kategorien/{{ t.id }}" class="tag-row">

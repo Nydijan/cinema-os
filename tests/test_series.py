@@ -122,3 +122,26 @@ def test_disc_api(client):
     assert coll["media"] == "tv" and coll["editions"][0]["season"] == "2"
     assert client.post("/api/discs", json={"items": []}).status_code == 400
     assert client.post("/api/discs", json={"items": [{}] * 101}).status_code == 400
+
+
+def test_home_three_columns_and_sidebar(client):
+    db = client.main.db
+    for name in ("Formative Years", "Weihnachten", "Vierte"):
+        client.post("/kategorien", data={"name": name, "on_home": "1"})
+    tags = {t["name"]: t for t in db.tags()}
+    assert tags["Formative Years"]["on_home"] == 1 and tags["Weihnachten"]["on_home"] == 1   # 2. und 3.
+    assert tags["Vierte"]["on_home"] == 0                                                   # 4. nicht
+    r = client.post(f"/kategorien/{tags['Vierte']['id']}", data={"name": "Vierte", "on_home": "1"})
+    assert "höchstens 3" in r.text
+    ids = []
+    for i in range(9):
+        mid = db.add_movie({"title": f"Film {i}"}); db.add_edition(mid, {"source": "dvd", "kind": "kauf"})
+        db.toggle_tag(mid, tags["Alltime Favorite"]["id"]); ids.append(mid)
+    page = client.get("/").text
+    assert page.count('class="home-col"') == 3 and page.count('class="gallery"') == 3
+    fav = page.split("Alltime Favorite</h2>")[1].split("</section>")[0]
+    assert fav.count('class="poster') == 6 and "Alle 9 →" in fav
+    assert 'class="nav-tags"' in page and "Vierte" in page.split('class="nav-tags"')[1].split("</div>")[0]
+    coll = client.get("/sammlung", params={"kategorie": tags["Weihnachten"]["id"]}).text
+    nav = coll.split('class="nav-tags"')[1].split("</div>")[0]
+    assert f'kategorie={tags["Weihnachten"]["id"]}" style' in nav and 'class="on"' in nav

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.3
+
+- Kategorien in der Seitenleiste unter Home (mit Anzahl), Klick öffnet die Sammlung mit dieser Kategorie.
+- Home neu: drei Spalten aus je zwei Kacheln (Filme/Serien, 4K/ungesehen, Apple TV/Prime Video) und darunter je einer Kategorie mit 6 Filmen (3 × 2, zufällig gewählt). Am Handy erst die Kacheln, dann die Kategorien.
+- Höchstens 3 Kategorien auf Home.
+
 ## 0.6.2
 
 - Interne Schnittstelle zum Erfassen (nur über Home Assistant): Suche, Abgleich mit der Sammlung und Anlegen von Disc-Versionen. Fügt nur hinzu, überspringt Doppeltes, löscht nichts.

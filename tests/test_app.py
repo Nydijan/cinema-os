@@ -164,7 +164,7 @@ def test_categories_and_home_gallery(client):
     mid = db.add_movie({"title": "Blade Runner 2049", "backdrop_path": "/b.jpg"})
     db.add_edition(mid, {"source": "apple"})
     home = client.get("/").text
-    assert "Noch keine Filme in „Alltime Favorite“" in home
+    assert "Noch nichts in „Alltime Favorite“" in home
     # per HTMX zuordnen
     r = client.post(f"/film/{mid}/kategorie/{fav}", headers={"HX-Request": "true"})
     assert "✓ Alltime Favorite" in r.text and "<html" not in r.text
