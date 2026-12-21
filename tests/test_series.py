@@ -125,6 +125,11 @@ def test_disc_api(client):
     assert prime["counts"] == {"ergänzt": 1}
     ed = [e for e in db.get_movie(db.find_by_tmdb(253412))["editions"] if e["source"] == "amazon"][0]
     assert ed["video"] == "4K" and ed["deep_link"] == "https://app.primevideo.com/detail?asin=B0FV82GVDT"
+    more = client.post("/api/discs", json={"items": [{"tmdb_id": 253412, "source": "amazon", "video": "SD",
+        "hdr": "HDR10", "audio": "Dolby Digital 5.1"}]}).json()
+    assert more["results"][0]["status"] == "Angaben ergänzt" and more["results"][0]["fields"] == ["audio", "hdr"]
+    ed = [e for e in db.get_movie(db.find_by_tmdb(253412))["editions"] if e["source"] == "amazon"][0]
+    assert ed["video"] == "4K" and ed["hdr"] == "HDR10" and ed["audio"] == "Dolby Digital 5.1"
     assert client.post("/api/discs", json={"items": []}).status_code == 400
     assert client.post("/api/discs", json={"items": [{}] * 101}).status_code == 400
 

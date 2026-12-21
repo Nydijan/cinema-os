@@ -1048,6 +1048,11 @@ async def api_add_discs(request: Request):
         source = it.get("source") if it.get("source") in ("uhd", "bluray", "dvd", "other", "apple", "amazon") else "dvd"
         from .player import normalize_link
         link = normalize_link(str(it.get("link") or ""))[:500] or None
+        extra = {"deep_link": link,
+                 "video": it.get("video") if it.get("video") in ("4K", "HD", "SD") else None,
+                 "hdr": it.get("hdr") if it.get("hdr") in ("Dolby Vision", "HDR10+", "HDR10") else None,
+                 "audio": it.get("audio") if it.get("audio") in ("Dolby Atmos", "DTS:X", "DTS-HD MA", "Dolby Digital Plus",
+                                                                  "Dolby Digital 5.1", "Stereo") else None}
         season = str(it.get("season") or "").strip()[:20] or None
         tid = it.get("tmdb_id")
         tid = int(tid) if str(tid or "").isdigit() else None
@@ -1067,8 +1072,15 @@ async def api_add_discs(request: Request):
         existing = db.find_by_tmdb(tid, media) if tid else None
         if existing:
             have = db.get_movie(existing)["editions"]
-            if any(e["source"] == source and (e.get("season") or None) == season for e in have):
-                results.append({"label": label, "title": data["title"], "movie_id": existing, "status": "schon vorhanden"})
+            same = [e for e in have if e["source"] == source and (e.get("season") or None) == season]
+            if same:
+                # nur leere Angaben auffüllen, nie etwas überschreiben
+                fill = {k: v for k, v in extra.items() if v and not same[0].get(k)}
+                if fill and not dry:
+                    db.update_edition(same[0]["id"], fill)
+                status = ("würde Angaben ergänzen" if dry else "Angaben ergänzt") if fill else "schon vorhanden"
+                results.append({"label": label, "title": data["title"], "movie_id": existing, "status": status,
+                                "fields": sorted(fill)})
                 continue
         if dry:
             results.append({"label": label, "title": data["title"], "year": data.get("year"),
@@ -1079,7 +1091,7 @@ async def api_add_discs(request: Request):
             "source": source, "kind": "kauf",
             "video": (it.get("video") if it.get("video") in ("4K", "HD", "SD") else None)
                      or {"uhd": "4K", "bluray": "HD", "dvd": "SD"}.get(source),
-            "deep_link": link,
+            "deep_link": link, "hdr": extra["hdr"], "audio": extra["audio"],
             "steelbook": bool(it.get("steelbook")), "cut": (str(it.get("cut") or "").strip()[:60] or None),
             "season": season if media == "tv" else None, "note": (str(it.get("note") or "").strip()[:300] or None),
             "ean": (str(it.get("ean") or "").strip()[:14] or None),

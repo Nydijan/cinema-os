@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.8
+
+- Erfassungs-Schnittstelle: HDR und Ton werden mit übernommen. Bei schon vorhandener Version werden nur leere Angaben ergänzt, nichts überschrieben.
+
 ## 0.6.7
 
 - Interne Erfassungs-Schnittstelle nimmt auch Streaming-Käufe (Apple TV, Prime Video) mit Abspiel-Link und Bildqualität an.
