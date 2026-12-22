@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4
+
+- Versionsanzeige in der Oberfläche korrigiert.
+
 ## 1.0.3
 
 - Mail-Import: Das neue Format der Prime-Video-Bestellmails wird erkannt. Schon gelesene Mails ohne Treffer werden einmal neu gelesen.

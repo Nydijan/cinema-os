@@ -290,3 +290,9 @@ def test_amazon_episodes_fill_existing_season(client):
     [edition] = main.db.get_movie(movie)["editions"]
     assert (edition["price"], edition["purchase_date"], edition["order_id"]) == (5.98, "2026-12-23", edition["order_id"])
     assert edition["order_id"].startswith("D01-0000000-000001")
+
+
+def test_version_strings_match():
+    root = Path(__file__).resolve().parents[1] / "cinema_os"
+    shown = (root / "app" / "__init__.py").read_text().split('"')[1]
+    assert f'version: "{shown}"' in (root / "config.yaml").read_text()
