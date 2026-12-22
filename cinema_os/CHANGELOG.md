@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- Cinema Mode: Lampen einzeln per Auswahlliste mit „+ Lampe hinzufügen“ statt einer langen Liste zum Ankreuzen.
+
 ## 1.0.0
 
 - Cinema Mode: Nach „Abspielen“ zeigt eine Leiste, was passiert: Start, Film läuft, Pause, Ende oder Fehler. „Beenden“ bricht auch einen laufenden Start ab.

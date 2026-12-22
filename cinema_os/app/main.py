@@ -724,7 +724,7 @@ async def settings_player(request: Request):
     form = await request.form()
     data = dict(form)
     if "kino_form" in form:
-        data["kino_aus"] = ",".join(e for e in form.getlist("kino_aus") if str(e).startswith("light."))
+        data["kino_aus"] = ",".join(dict.fromkeys(e for e in form.getlist("kino_aus") if str(e).startswith("light.")))
     player.save(db, data)
     if "ai_task" in form:
         db.meta_set("ai_task", form.get("ai_task") or "")

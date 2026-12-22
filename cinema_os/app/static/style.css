@@ -555,3 +555,5 @@ a.link { color: var(--gold-2); }
 @keyframes kpuls { to { opacity: .25; } }
 body:has(.kinobar) main { padding-bottom: 130px; } body:has(.kinobar) #toast { bottom: 110px; }
 @media (max-width: 820px) { .kinobar { left: 12px; right: 12px; bottom: 74px; max-width: none; } body:has(.kinobar) main { padding-bottom: 180px; } body:has(.kinobar) #toast { bottom: 160px; } }
+.lampen { display: grid; gap: 8px; margin: 6px 0 10px; }
+.lampe { display: flex; gap: 8px; align-items: center; max-width: 520px; } .lampe select { flex: 1; min-width: 0; }

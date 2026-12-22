@@ -255,10 +255,12 @@ def test_bar_settings_sensor_and_vhs(client):  # noqa: F811
         == "binary_sensor.cinema_os_film_laeuft"
     db, kino = client.main.db, client.main.kino
     assert "kinobar" not in client.get("/kino").text
-    client.post("/einstellungen/wiedergabe", data={"kino_form": "1", "kino_licht": "1", "kino_aus": ["light.a", "light.b", "x"],
+    client.post("/einstellungen/wiedergabe", data={"kino_form": "1", "kino_licht": "1", "kino_aus": ["light.a", "light.b", "", "light.a", "x"],
                                                    "kino_pause": "light.a", "kino_pause_pct": "40", "kino_nacht_pct": "10"})
     cfg = player.load(db)
     assert cfg["kino_aus"] == "light.a,light.b" and cfg["kino_pause_pct"] == 40 and cfg["kino_licht"] is True
+    page = client.get("/einstellungen").text
+    assert page.count('<div class="lampe">') == 3 and "light.b (nicht gefunden)" in page       # zwei gewählte und die Vorlage
     client.post("/einstellungen/wiedergabe", data={"kino_form": "1"})
     assert player.load(db)["kino_aus"] == "" and player.load(db)["kino_licht"] is False
     m = db.add_movie({"title": "Bandsalat"})
