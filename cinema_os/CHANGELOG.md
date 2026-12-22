@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1
+
+- Vorschläge: Schätzung an echten Bewertungen nachjustiert, sehr ähnliche Titel zählen stärker. „Zum Nachdenken“ und „Heist“ kennen mehr Schlagwörter.
+
 ## 0.8.0
 
 - „Was schauen wir heute?“: drei Vorschläge aus der eigenen Sammlung, passend zu Sternen und Kategorien der Person. Bei „Beide“ zählt vor allem, wer den Titel weniger mögen dürfte. Jeder Vorschlag nennt den Grund und die Ausgabe, die gestartet wird.

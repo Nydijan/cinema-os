@@ -26,16 +26,19 @@ MOODS: dict[str, tuple[str, set, set, set]] = {
     "action": ("Action", {"Action", "Action & Adventure"}, set(), set()),
     "welten": ("Andere Welten", {"Science Fiction", "Fantasy", "Sci-Fi & Fantasy"}, set(), set()),
     "kopf": ("Zum Nachdenken", set(), {
-        "philosophy", "philosophical", "existentialism", "time travel", "time loop", "time", "memory", "dream", "dreams",
-        "consciousness", "simulated reality", "alternate reality", "parallel universe",
-        "artificial intelligence (a.i.)", "dystopia", "identity", "free will", "moral dilemma", "moral conflict",
-        "loss of sense of reality", "meaning of life", "human nature", "mind bending", "nonlinear timeline",
-        "first contact", "grief", "obsession"}, {"Familie"}),
+        "philosophy", "philosophical", "existentialism", "existential", "time travel", "time loop", "time paradox",
+        "time-manipulation", "memory", "false memory", "implanted memory", "memory transfer", "dreams", "dream world",
+        "subconscious", "consciousness", "simulated reality", "alternate reality", "alternative reality",
+        "reality-bending", "reality vs fantasy", "loss of sense of reality", "parallel universe", "nonlinear timeline",
+        "artificial intelligence (a.i.)", "identity crisis", "free will", "moral dilemma", "moral conflict", "morality",
+        "meaning of life", "human nature", "mind-blowing", "mind game", "first contact"}, {"Familie"}),
     "romantisch": ("Romantisch", {"Liebesfilm"}, set(), {"Horror"}),
     "gruselig": ("Gruselig", {"Horror"}, set(), set()),
-    "heist": ("Heist", set(), {"heist", "robbery", "bank robbery", "bank heist", "jewel heist", "art heist", "con artist",
-                               "con man", "casino robbery", "thief", "art thief", "jewel thief", "robber", "bank robber",
-                               "caper", "heist gone wrong"}, set()),
+    "heist": ("Heist", set(), {
+        "heist", "money heist", "diamond heist", "jewel heist", "art heist", "bank heist", "heist gone wrong", "robbery",
+        "bank robbery", "armed robbery", "armored car robbery", "train robbery", "hold-up robbery", "casino robbery",
+        "robbery crew", "robbery gang", "gang of thieves", "bank robber", "master thief", "professional thief",
+        "jewel thief", "art thief", "con artist", "con man", "caper"}, set()),
 }
 FILTERS = {"zeit": "Laufzeit", "stimmung": "Stimmung", "stand": "Gesehen", "k4": "4K", "quelle": "Quelle"}
 
@@ -151,10 +154,11 @@ class Taste:
                 for other, w2 in post.get(x, ()):
                     if other != mid:
                         sims[other] = sims.get(other, 0) + w * w2
-            weight = sum(s * s for s in sims.values())
-            lean = sum(s * s * values[o] for o, s in sims.items()) / (weight + .02)
+            # Gewichte an echten Bewertungen geprüft (jeden Titel einmal weglassen und schätzen)
+            weight = sum(s ** 3 for s in sims.values())
+            lean = sum(s ** 3 * values[o] for o, s in sims.items()) / (weight + .3)
             m = self.movies[mid]
-            est = mean + 3 * lean + .8 * ((m.get("rating") or 6.5) - 7)
+            est = mean + 3 * lean + .6 * ((m.get("rating") or 6.5) - 7)
             own = next(p for p in m["personen"] if p["id"] == pid)["stars"]
             if own:
                 est = .85 * own + .15 * est
