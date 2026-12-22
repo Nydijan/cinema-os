@@ -66,6 +66,35 @@ document.addEventListener("click", function (e) {
   } catch (err) {}
 });
 </script>
+<script>
+// Antippen sofort bestätigen: Sterne füllen, Wert groß anzeigen, erst dann wechselt die Karte.
+document.addEventListener("click", function (e) {
+  const b = e.target.closest(".star button, .ract button");
+  if (!b) return;
+  const card = b.closest(".ratecard"), n = Number(b.dataset.n || 0);
+  if (n) {
+    const box = b.closest(".stars");
+    box.classList.add("getippt");
+    box.querySelectorAll(".star").forEach(function (s, i) {
+      s.classList.toggle("voll", n >= 2 * i + 2); s.classList.toggle("halb", n === 2 * i + 1);
+    });
+  }
+  if (!card) return;
+  card.classList.add("fest");                              // bis zur nächsten Karte kein zweiter Tipp
+  b.classList.add("gewaehlt");
+  if (n) card.querySelector(".erfasst").textContent = "★ " + String(n / 2).replace(".", ",") + (n === 2 ? " Stern" : " Sterne");
+}, true);
+["htmx:responseError", "htmx:sendError"].forEach(function (ev) {
+  document.addEventListener(ev, function () {
+    const card = document.querySelector(".ratecard.fest");
+    if (!card) return;
+    card.classList.remove("fest");
+    card.querySelectorAll(".star").forEach(s => s.classList.remove("voll", "halb"));
+    card.querySelectorAll(".gewaehlt").forEach(x => x.classList.remove("gewaehlt"));
+    card.querySelector(".erfasst").textContent = "Nicht gespeichert. Bitte Seite neu laden.";
+  });
+});
+</script>
 <div id="toast" aria-live="polite"></div>
 </body>
 </html>

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.1
+
+- Schnellbewertung: Nach dem Tippen bleiben die erfassten Sterne kurz stehen, bevor der nächste Titel kommt. Oben steht die letzte Bewertung mit „Ändern“.
+
 ## 0.9.0
 
 - Sammlungscheck: Filmreihen, denen nur ein Teil fehlt, weitere Lücken, angekündigte Teile und Lieblinge in DVD-Qualität. „Kein Interesse“ und „Reihe ausblenden“ räumen auf, alles lässt sich zurückholen.

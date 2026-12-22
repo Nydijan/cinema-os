@@ -122,7 +122,7 @@ def test_quick_rating(duo):
     c.main.db.toggle_watched(c.n)                                 # Gesehenes kommt zuerst
     assert "Film B" in c.get("/bewerten", headers=A).text
     r = c.post(f"/bewerten/{c.n}", data={"profil": c.a, "wert": "7"}, headers=A)
-    assert "Film A" in r.text and "Zurück zu „Film B“" in r.text and "1 bewertet · 1 offen" in r.text
+    assert "Film A" in r.text and "Zuletzt: <b>Film B</b>" in r.text and "★ 3,5" in r.text and "Ändern" in r.text and "1 bewertet · 1 offen" in r.text
     r = c.post(f"/bewerten/{c.m}", data={"profil": c.a, "wert": "ungesehen"}, headers=A)
     assert "Alles durch" in r.text and not person(c, c.m, c.a)["watched"]
     r = c.post(f"/bewerten/{c.m}", data={"profil": c.a, "wert": "zurueck"}, headers=A)

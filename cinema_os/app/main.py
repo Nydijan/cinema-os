@@ -591,7 +591,7 @@ async def rate_step(request: Request, movie_id: int, profil: int = Form(...), we
     elif wert == "nicht":
         db.set_not_for_me(profil, movie_id, True)
     mqtt.publish(full_stats())
-    return render(request, "partials/rate_card.html", **_rate_ctx(profil, last=movie_id))
+    return render(request, "partials/rate_card.html", was=wert, **_rate_ctx(profil, last=movie_id))
 
 
 # ---------------- Profile verwalten ----------------
