@@ -34,6 +34,10 @@ Persönlich sind Sterne, „Gesehen“, „Nicht für mich“, Kategorien und St
 
 Profile trennen den Geschmack, sie sind kein Zugriffsschutz: Wer freigeschaltet ist, kann umschalten und auch die Sammlung und das Setup ändern.
 
+## Was schauen wir heute?
+
+Cinema OS schätzt aus deinen Sternen und Kategorien, wie dir ein Titel gefällt, über Genre, Regie, Besetzung, Reihe und TMDB-Schlagwörter. Alles läuft lokal. „Nicht für mich“ und in den letzten 90 Tagen gesehene Titel bleiben außen vor. Mit wenigen Bewertungen zählt vor allem die TMDB-Wertung.
+
 ## Datensicherung
 
 Die Datenbank liegt in `/data` und ist in jedem Home-Assistant-Backup enthalten. Unter **Setup** gibt es zusätzlich einen Export als JSON-Datei, der sich wieder einspielen lässt.

@@ -1,0 +1,36 @@
+<div id="heute">
+  {% if res.filme %}
+  {% if res.wenig %}<p class="notice small">{% for w in res.wenig %}{{ w.name if profile|length > 1 else 'Du' }}: {{ w.zahl or 'noch keine' }} {{ 'Bewertung' if w.zahl == 1 else 'Bewertungen' }}{{ ' · ' if not loop.last }}{% endfor %}. Bis dahin zählen vor allem Kategorien und die TMDB-Wertung. <a class="link" href="{{ base }}/bewerten">Jetzt bewerten →</a></p>{% endif %}
+  <div class="tipps">
+    {% for x in res.filme %}{% set m = x.m %}{% set e = x.ausgabe %}
+    <article class="tipp">
+      <a class="timg" href="{{ base }}/film/{{ m.id }}">{% if m.poster_path %}<img src="{{ poster(m.poster_path, 'w342') }}" alt="{{ m.title }}">{% else %}<div class="noimg">{{ m.title }}</div>{% endif %}</a>
+      <div class="tinfo">
+        <h2><a href="{{ base }}/film/{{ m.id }}">{{ m.title }}</a></h2>
+        <p class="muted small">{{ m.year or '' }}{% if m.runtime %} · {{ m.runtime|runtime }}{% endif %}{% if m.genres %} · {{ m.genres[:2]|join(', ') }}{% endif %}</p>
+        <p class="tech"><span class="badge {{ e.source }}">{{ SOURCES.get(e.source) }}</span>{% if e.video %}<span class="badge {{ 'k4' if e.video == '4K' }}">{{ e.video }}</span>{% endif %}{% if e.hdr %}<span class="badge">{{ e.hdr }}</span>{% endif %}{% if e.audio %}<span class="badge">{{ e.audio }}</span>{% endif %}{% if e.season %}<span class="badge season">Staffel {{ e.season }}</span>{% endif %}</p>
+        <ul class="warum">
+          {% for p in x.personen %}<li>{% if profile|length > 1 %}<i class="pdot" style="background:{{ p.color }}"></i>{{ p.name }}: {% endif %}{% if p.eigene %}<b>★ {{ p.eigene|sterne }}</b>, eigene Bewertung{% elif p.wie %}<b>etwa ★ {{ p.schaetzung|sterne }}</b>, ähnlich wie {{ p.wie|join(' und ') }}{% elif m.rating %}kaum Vergleich, TMDB {{ '%.1f'|format(m.rating)|replace('.', ',') }} von 10{% else %}kaum Vergleich{% endif %}</li>{% endfor %}
+        </ul>
+        <button class="btn gold sm play" hx-post="{{ base }}/ausgabe/{{ e.id }}/abspielen" hx-target="#toast" hx-swap="innerHTML" hx-disabled-elt="this">▶ {{ 'Disc starten' if e.source in ('uhd', 'bluray', 'dvd') else 'Abspielen' }}</button>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  <p class="actions">{% if res.treffer > res.filme|length %}<button class="btn" hx-get="{{ base }}/heute" hx-include="#heute-f" hx-vals='{"ohne": "{{ ohne }}"}' hx-target="#heute" hx-swap="outerHTML">Andere Vorschläge</button>{% endif %}
+    <span class="muted small" style="align-self:center">{{ res.treffer }} {{ 'Titel passt' if res.treffer == 1 else 'Titel passen' }}</span></p>
+  {% else %}
+  <div class="empty"><h2>Nichts passt auf alles</h2>
+    {% if res.lockern %}<p>{% for l in res.lockern %}Ohne „{{ l.name }}“: {{ l.zahl }} Treffer.{{ ' ' }}{% endfor %}</p>
+    <div class="ract">{% for l in res.lockern %}<button class="btn" type="button" data-feld="{{ l.feld }}" onclick="lockern(this.dataset.feld)">{{ l.name }} weglassen</button>{% endfor %}</div>
+    {% else %}<p>Nimm am besten zwei Wünsche heraus.</p>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% if not request.headers.get("HX-Request") %}<script>
+function lockern(feld) {
+  const f = document.getElementById("heute-f"), el = f.elements[feld];
+  if (el.type === "checkbox") el.checked = false; else el.value = "";
+  htmx.trigger(f, "change");
+}
+</script>{% endif %}

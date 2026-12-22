@@ -18,7 +18,7 @@ from . import __version__
 from .config import DATA_DIR, load_settings
 from .db import DIGITAL, KINDS, SOURCES, Database
 from .receipts import MAX_MAIL_BYTES
-from . import ha, omdb, player, scan
+from . import ha, omdb, player, scan, vorschlag
 from .profiles import SICHT
 from .importer import Importer, ha_notifier
 from .mailboxes import MailboxError, MailboxStore
@@ -84,6 +84,12 @@ async def sync_reihen() -> None:
                     db.set_reihe_tmdb(rid, await tmdb.collection(cid))
                 except TMDBError as e:
                     log.info("Reihe %s: %s", cid, e)
+                await asyncio.sleep(0.05)
+            for m in db.movies_without_keywords():
+                try:
+                    db.set_keywords(m["id"], await tmdb.keywords(m["tmdb_id"], m["media"]))
+                except TMDBError as e:
+                    log.info("Schlagwörter für TMDB %s: %s", m["tmdb_id"], e)
                 await asyncio.sleep(0.05)
         except Exception:                      # Hintergrundaufgabe darf die App nie stören
             log.exception("Reihen-Abgleich fehlgeschlagen")
@@ -468,6 +474,22 @@ async def not_for_me(request: Request, movie_id: int, profil: int = Form(...)):
     if request.headers.get("HX-Request"):
         return render(request, "partials/bewertung.html", m=db.get_movie(movie_id))
     return go(request, f"/film/{movie_id}")
+
+
+# ---------------- Was schauen wir heute? ----------------
+@app.get("/heute", response_class=HTMLResponse)
+async def tonight(request: Request):
+    tags = db.tags()
+    f = vorschlag.clean(dict(request.query_params), tags)
+    skip = {int(x) for x in request.query_params.get("ohne", "").split(",")[:300] if x.isdigit()}
+    pool = db.pool()
+    res = vorschlag.suggest(pool, tags, f, skip)
+    if res["treffer"] and not res["rest"]:                  # einmal durch: wieder von vorn
+        skip = set()
+        res = vorschlag.suggest(pool, tags, f)
+    seen = sorted(skip | {x["m"]["id"] for x in res["filme"]})
+    ctx = dict(f=f, res=res, ohne=",".join(map(str, seen)), tags=tags, moods=vorschlag.MOODS, page="heute")
+    return render(request, "partials/heute_liste.html" if request.headers.get("HX-Request") else "heute.html", **ctx)
 
 
 # ---------------- Schnellbewertung ----------------

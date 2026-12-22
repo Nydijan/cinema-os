@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS movies (
     backdrop_path TEXT,
     collection_name TEXT,
     collection_id INTEGER,
+    keywords TEXT,
     rating REAL,
     trailer_key TEXT,
     watched INTEGER DEFAULT 0,
@@ -199,6 +200,8 @@ class Database(profiles.ProfileStore):
                 c.execute("ALTER TABLE editions ADD COLUMN season TEXT")
             if "collection_id" not in {r["name"] for r in c.execute("PRAGMA table_info(movies)")}:
                 c.execute("ALTER TABLE movies ADD COLUMN collection_id INTEGER")
+            if "keywords" not in {r["name"] for r in c.execute("PRAGMA table_info(movies)")}:
+                c.execute("ALTER TABLE movies ADD COLUMN keywords TEXT")           # leer = noch nicht abgefragt
             c.execute("CREATE INDEX IF NOT EXISTS idx_movies_collection ON movies(collection_id)")
             icols = {r["name"] for r in c.execute("PRAGMA table_info(imports)")}
             if "match_media" not in icols:
@@ -230,14 +233,14 @@ class Database(profiles.ProfileStore):
             cur = c.execute(
                 """INSERT INTO movies (tmdb_id, media, imdb_id, seasons, title, original_title, year, runtime, overview,
                    genres, director, cast, poster_path, backdrop_path, collection_name, rating, trailer_key,
-                   added_at, updated_at, collection_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   added_at, updated_at, collection_id, keywords) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     data.get("tmdb_id"), media, data.get("imdb_id"), data.get("seasons"),
                     data["title"], data.get("original_title"), data.get("year"),
                     data.get("runtime"), data.get("overview"), json.dumps(data.get("genres") or []),
                     data.get("director"), json.dumps(data.get("cast") or []), data.get("poster_path"),
                     data.get("backdrop_path"), data.get("collection_name"), data.get("rating"),
-                    data.get("trailer_key"), ts, ts, data.get("collection_id"),
+                    data.get("trailer_key"), ts, ts, data.get("collection_id"), _words(data),
                 ),
             )
             return cur.lastrowid
@@ -272,12 +275,12 @@ class Database(profiles.ProfileStore):
             c.execute(
                 """UPDATE movies SET tmdb_id=?, media=?, imdb_id=?, seasons=?, omdb=NULL, title=?, original_title=?,
                    year=?, runtime=?, overview=?, genres=?, director=?, cast=?, poster_path=?, backdrop_path=?,
-                   collection_name=?, rating=?, trailer_key=?, updated_at=?, collection_id=? WHERE id=?""",
+                   collection_name=?, rating=?, trailer_key=?, updated_at=?, collection_id=?, keywords=? WHERE id=?""",
                 (data.get("tmdb_id"), media, data.get("imdb_id"), data.get("seasons"), data["title"], data.get("original_title"), data.get("year"), data.get("runtime"),
                  data.get("overview"), json.dumps(data.get("genres") or []), data.get("director"),
                  json.dumps(data.get("cast") or []), data.get("poster_path"), data.get("backdrop_path"),
                  data.get("collection_name"), data.get("rating"), data.get("trailer_key"), now(),
-                 data.get("collection_id"), movie_id))
+                 data.get("collection_id"), _words(data), movie_id))
             return movie_id
 
     def delete_movie(self, movie_id: int) -> None:
@@ -368,6 +371,30 @@ class Database(profiles.ProfileStore):
         with self.conn() as c:
             c.execute("UPDATE movies SET collection_id=?, collection_name=COALESCE(?, collection_name) WHERE id=?",
                       (collection_id or 0, name, movie_id))   # 0 = geprüft, gehört zu keiner Reihe
+
+    def movies_without_keywords(self) -> list[dict]:
+        with self.conn() as c:
+            return [dict(r) for r in c.execute(
+                "SELECT id, tmdb_id, media FROM movies WHERE keywords IS NULL AND tmdb_id IS NOT NULL")]
+
+    def set_keywords(self, movie_id: int, words: list[str]) -> None:
+        with self.conn() as c:
+            c.execute("UPDATE movies SET keywords=? WHERE id=?", (json.dumps(words), movie_id))
+
+    def pool(self) -> list[dict]:
+        """Alle gekauften Titel mit Ausgaben und Kategorien – Grundlage der Vorschläge."""
+        movies = [m for m in self.list_movies(only_owned=True) if m["owned"]]
+        by_id = {m["id"]: m for m in movies}
+        for m in movies:
+            m["editions"], m["tag_ids"] = [], []
+        with self.conn() as c:
+            for e in c.execute("SELECT * FROM editions ORDER BY id"):
+                if e["movie_id"] in by_id:
+                    by_id[e["movie_id"]]["editions"].append(dict(e))
+            for mid, tid in c.execute("SELECT movie_id, tag_id FROM movie_tags"):
+                if mid in by_id:
+                    by_id[mid]["tag_ids"].append(tid)
+        return movies
 
     def movies_without_collection_id(self) -> list[dict]:
         with self.conn() as c:
@@ -856,8 +883,15 @@ def _reihe(row) -> dict:
     return r
 
 
+def _words(data: dict) -> str | None:
+    words = data.get("keywords")
+    return json.dumps([str(w) for w in words]) if isinstance(words, list) else None
+
+
 def _movie(row) -> dict:
     m = dict(row)
+    if "keywords" in m:
+        m["keywords"] = json.loads(m["keywords"]) if m["keywords"] else None
     m["genres"] = json.loads(m.get("genres") or "[]")
     m["cast"] = json.loads(m.get("cast") or "[]")
     try:

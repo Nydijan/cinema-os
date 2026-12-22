@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Was schauen wir heute? · Cinema OS{% endblock %}
+{% block content %}
+<div class="wrap">
+  <h1>{{ 'Was schauen wir heute?' if beide else 'Was schaue ich heute?' }}</h1>
+  <form class="filters heute-f" id="heute-f" hx-get="{{ base }}/heute" hx-target="#heute" hx-swap="outerHTML" hx-trigger="change">
+    <select name="stimmung" aria-label="Stimmung">
+      <option value="">Egal, überrasch {{ 'uns' if beide else 'mich' }}</option>
+      {% for k, v in moods.items() %}<option value="{{ k }}" {{ 'selected' if f.stimmung == k }}>{{ v[0] }}</option>{% endfor %}
+      {% if tags %}<optgroup label="Kategorien">{% for t in tags %}<option value="kat:{{ t.id }}" {{ 'selected' if f.stimmung == 'kat:' ~ t.id }}>{{ t.name }}{% if beide %} · {{ t.profil }}{% endif %}</option>{% endfor %}</optgroup>{% endif %}
+    </select>
+    <select name="zeit" aria-label="Laufzeit">
+      <option value="">Laufzeit egal</option>
+      {% for k, v in ((90, 'Höchstens 1½ Stunden'), (105, 'Höchstens 1¾ Stunden'), (120, 'Höchstens 2 Stunden'), (150, 'Höchstens 2½ Stunden')) %}<option value="{{ k }}" {{ 'selected' if f.zeit == k }}>{{ v }}</option>{% endfor %}
+    </select>
+    <select name="stand" aria-label="Gesehen">
+      <option value="">Neu oder schon gesehen</option>
+      <option value="neu" {{ 'selected' if f.stand == 'neu' }}>Nicht als gesehen markiert</option>
+      <option value="wieder" {{ 'selected' if f.stand == 'wieder' }}>Mal wieder sehen</option>
+    </select>
+    <select name="quelle" aria-label="Quelle">
+      <option value="">Streaming oder Disc</option>
+      <option value="stream" {{ 'selected' if f.quelle == 'stream' }}>Nur Streaming</option>
+      <option value="disc" {{ 'selected' if f.quelle == 'disc' }}>Nur Disc</option>
+    </select>
+    <select name="art" aria-label="Film oder Serie">
+      <option value="movie">Film</option><option value="tv" {{ 'selected' if f.art == 'tv' }}>Serie</option>
+    </select>
+    <label class="chk"><input type="checkbox" name="k4" value="1" {{ 'checked' if f.k4 }}> Nur 4K</label>
+  </form>
+  {% include "partials/heute_liste.html" %}
+</div>
+{% endblock %}

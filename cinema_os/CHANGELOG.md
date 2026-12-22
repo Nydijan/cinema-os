@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+
+- „Was schauen wir heute?“: drei Vorschläge aus der eigenen Sammlung, passend zu Sternen und Kategorien der Person. Bei „Beide“ zählt vor allem, wer den Titel weniger mögen dürfte. Jeder Vorschlag nennt den Grund und die Ausgabe, die gestartet wird.
+- Wünsche: Stimmung oder eigene Kategorie, Laufzeit, gesehen oder nicht, 4K, Streaming oder Disc. Passt nichts, zeigt die Seite, welcher Wunsch im Weg steht.
+- Dafür lädt Cinema OS im Hintergrund die TMDB-Schlagwörter aller Titel. Gerechnet wird nur lokal.
+
 ## 0.7.0
 
 - Profile: Sterne, „Gesehen“, Kategorien und Startseite gehören jetzt je einer Person. Das Home-Assistant-Konto wählt das Profil, der Umschalter wechselt zu einer anderen Person oder zu „Beide“. Bisherige Kategorien und Häkchen gehen an das erste Profil.

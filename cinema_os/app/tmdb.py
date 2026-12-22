@@ -213,6 +213,9 @@ class TMDB:
         return {"id": d.get("id"), "name": d.get("name"), "parts": parts, "overview": d.get("overview"),
                 "poster_path": d.get("poster_path"), "backdrop_path": d.get("backdrop_path")}
 
+    async def keywords(self, tmdb_id: int, media: str = "movie") -> list[str]:
+        return _keywords(await self._get(f"/{'tv' if media == 'tv' else 'movie'}/{tmdb_id}/keywords")) or []
+
     async def collection_of(self, tmdb_id: int) -> tuple[int | None, str | None]:
         """Zu welcher TMDB-Reihe gehört ein Film? (für ältere Einträge ohne gespeicherte ID)"""
         d = await self._get(f"/movie/{tmdb_id}")
@@ -222,7 +225,7 @@ class TMDB:
     async def details(self, tmdb_id: int, media: str = "movie") -> dict:
         if media == "tv":
             return await self.details_tv(tmdb_id)
-        d = await self._get(f"/movie/{tmdb_id}", append_to_response="credits,videos",
+        d = await self._get(f"/movie/{tmdb_id}", append_to_response="credits,videos,keywords",
                             include_video_language="de,en")
         crew = d.get("credits", {}).get("crew", [])
         directors = [p["name"] for p in crew if p.get("job") == "Director"]
@@ -246,6 +249,7 @@ class TMDB:
             "rating": d.get("vote_average"),
             "trailer_key": trailers[0]["key"] if trailers else None,
             "imdb_id": d.get("imdb_id") or None,
+            "keywords": _keywords(d.get("keywords")),
             "media": "movie",
         }
 
@@ -278,3 +282,10 @@ class TMDB:
     async def imdb_id(self, tmdb_id: int, media: str = "movie") -> str | None:
         d = await self._get(f"/{'tv' if media == 'tv' else 'movie'}/{tmdb_id}/external_ids")
         return d.get("imdb_id") or None
+
+
+def _keywords(data: dict | None) -> list[str] | None:
+    """TMDB liefert Schlagwörter bei Filmen unter „keywords“, bei Serien unter „results“ (immer englisch)."""
+    if not isinstance(data, dict):
+        return None
+    return sorted({k["name"].strip().lower() for k in data.get("keywords") or data.get("results") or [] if k.get("name")})
