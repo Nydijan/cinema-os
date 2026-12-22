@@ -94,8 +94,44 @@
     </form>
   </div>
 
+  <div class="panel" id="profile">
+    <h2>Profile</h2>
+    <p class="muted small">Sterne, „Gesehen“, Kategorien und Startseite gehören je einem Profil. Filme, Reihen und Wiedergabe sind gemeinsam. Heißt ein Profil wie das Home-Assistant-Konto, verbindet Cinema OS beides von selbst.</p>
+    <div class="tag-list">
+      {% for p in profile %}
+      <form method="post" action="{{ base }}/profile/{{ p.id }}" class="tag-row new">
+        <input type="color" name="color" value="{{ p.color }}" title="Farbe">
+        <input name="name" value="{{ p.name }}" maxlength="30" required>
+        <button class="btn sm">Speichern</button>
+        {% if profile|length > 1 %}<button class="btn sm danger" formaction="{{ base }}/profile/{{ p.id }}/loeschen" data-confirm="Profil „{{ p.name }}“ mit allen Sternen, „Gesehen“ und Kategorien löschen?" onclick="return confirm(this.dataset.confirm)">Löschen</button>{% endif %}
+      </form>
+      {% endfor %}
+      <form method="post" action="{{ base }}/profile" class="tag-row new">
+        <input type="color" name="color" value="#39b8e6" title="Farbe">
+        <input name="name" placeholder="Neues Profil" maxlength="30" required>
+        <button class="btn sm gold">Hinzufügen</button>
+      </form>
+    </div>
+    {% if konten %}
+    <h3 style="margin-top:22px">Home-Assistant-Konten</h3>
+    <p class="muted small">Sobald ein Konto verbunden ist, kommen neue Konten erst nach Freigabe hinein. „Gemeinsames Gerät“ passt für Tablets: Dort merkt sich der Umschalter die letzte Auswahl.</p>
+    {% for k in konten %}
+    <form method="post" action="{{ base }}/konten" class="mailbox-row">
+      <strong>{{ k.name }}</strong>{% if k.user_id == ich %}<span class="muted small">dieses Konto</span>{% endif %}
+      <input type="hidden" name="user_id" value="{{ k.user_id }}">
+      <select name="zuordnung" onchange="this.form.submit()" style="margin-left:auto">
+        {% if k.mode == 'neu' %}<option value="" selected>– noch nicht zugeordnet –</option>{% endif %}
+        {% for p in profile %}<option value="{{ p.id }}" {{ 'selected' if k.mode == 'profil' and k.profile_id == p.id }}>Profil {{ p.name }}</option>{% endfor %}
+        <option value="geteilt" {{ 'selected' if k.mode == 'geteilt' }}>Gemeinsames Gerät</option>
+        <option value="gesperrt" {{ 'selected' if k.mode == 'gesperrt' }}>Gesperrt</option>
+      </select>
+    </form>
+    {% endfor %}
+    {% endif %}
+  </div>
+
   <div class="panel" id="kategorien">
-    <h2>Kategorien</h2>
+    <h2>Kategorien{% if profile|length > 1 %} · {{ sicht_name }}{% endif %}</h2>
     <p class="muted small">Eigene Listen wie „Alltime Favorite“ oder „Guilty Pleasure“. Höchstens 3 Kategorien mit Häkchen bei „Home“ erscheinen auf der Startseite, alle stehen in der Seitenleiste.</p>
     <div class="tag-list">
       {% for t in tags %}
@@ -103,7 +139,7 @@
         <input type="color" name="color" value="{{ t.color }}" title="Farbe">
         <input name="name" value="{{ t.name }}" maxlength="40" required>
         <label class="chk"><input type="checkbox" name="on_home" value="1" {{ 'checked' if t.on_home }}> Home</label>
-        <span class="muted small">{{ t.count }} {{ 'Film' if t.count == 1 else 'Filme' }}</span>
+        <span class="muted small">{{ t.count }} {{ 'Film' if t.count == 1 else 'Filme' }}{% if beide %} · {{ t.profil }}{% endif %}</span>
         <button class="btn sm">Speichern</button>
         <button class="btn sm danger" formaction="{{ base }}/kategorien/{{ t.id }}/loeschen"
                 data-confirm="Kategorie „{{ t.name }}“ löschen? Die Filme bleiben erhalten."
@@ -114,7 +150,7 @@
         <input type="color" name="color" value="#5cc98a" title="Farbe">
         <input name="name" placeholder="Neue Kategorie, z. B. Weihnachtsfilme" maxlength="40" required>
         <label class="chk"><input type="checkbox" name="on_home" value="1"> Home</label>
-        <span></span>
+        {% if beide %}<select name="profil">{% for p in sicht %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select>{% else %}<span></span>{% endif %}
         <button class="btn sm gold">Hinzufügen</button>
       </form>
     </div>

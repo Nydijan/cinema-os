@@ -19,6 +19,7 @@ from .config import DATA_DIR, load_settings
 from .db import DIGITAL, KINDS, SOURCES, Database
 from .receipts import MAX_MAIL_BYTES
 from . import ha, omdb, player, scan
+from .profiles import SICHT
 from .importer import Importer, ha_notifier
 from .mailboxes import MailboxError, MailboxStore
 from .mqtt import Publisher
@@ -35,7 +36,8 @@ mqtt = Publisher()
 
 
 def full_stats() -> dict:
-    s = db.stats()
+    with db.as_profile():                   # Sensoren hängen nicht davon ab, wer gerade klickt
+        s = db.stats()
     s["last_sync"] = db.meta_get("last_sync")
     s["sync_error"] = db.meta_get("last_sync_error")
     return s
@@ -132,7 +134,48 @@ async def ingress_only(request: Request, call_next):
     # CSRF-Schutz: Browser melden bei Formularen von fremden Seiten Sec-Fetch-Site: cross-site.
     if request.method in UNSAFE_METHODS and request.headers.get("sec-fetch-site", "").lower() == "cross-site":
         return Response("Anfrage von fremder Seite abgelehnt.", status_code=403)
+    if not request.url.path.startswith("/static/") and request.url.path != "/api/health":
+        blocked = resolve_view(request)
+        if blocked:
+            return blocked
     return await call_next(request)
+
+
+# ---------------- Profile: wer schaut gerade? ----------------
+VIEW_COOKIE = "cinema_profil"
+
+
+def _header(request: Request, name: str) -> str:
+    raw = request.headers.get(name, "").strip()
+    try:
+        return raw.encode("latin-1").decode("utf-8")
+    except UnicodeError:
+        return raw
+
+
+def resolve_view(request: Request) -> Response | None:
+    """Ordnet das Home-Assistant-Konto (vom Ingress mitgegeben) einem Profil zu und setzt die Sicht."""
+    uid, acc = _header(request, "X-Remote-User-Id"), None
+    if uid:
+        acc = db.account(uid, [_header(request, "X-Remote-User-Display-Name"), _header(request, "X-Remote-User-Name")])
+        if acc["mode"] == "gesperrt" or (acc["mode"] == "neu" and db.accounts_linked()):
+            return templates.TemplateResponse(request, "locked.html", {"name": acc["name"], "base": base(request)},
+                                              status_code=403)
+    ids = [p["id"] for p in db.profiles()]
+    own = acc["profile_id"] if acc and acc["mode"] == "profil" else None
+    view = (own,) if own in ids else (ids[0],)
+    # Der Umschalter gilt nur für das Konto, das ihn betätigt hat
+    who, _, choice = request.cookies.get(VIEW_COOKIE, "").rpartition(":")
+    if who == uid:
+        if choice == "beide":
+            view = tuple(ids)
+        elif choice.isdigit() and int(choice) in ids:
+            view = (int(choice),)
+    request.state.uid, request.state.shared = uid, own is None
+    SICHT.set(view)
+    return None
+
+
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals.update(SOURCES=SOURCES, KINDS=KINDS, version=__version__, poster=poster_url)
 templates.env.filters["euro"] = lambda v: f"{v:,.2f} €".replace(",", "X").replace(".", ",").replace("X", ".") \
@@ -147,6 +190,9 @@ def _is_tv(title: str) -> bool:
 templates.env.globals["is_box"] = _is_box
 templates.env.globals["best_edition"] = player.best_edition
 templates.env.globals["playable"] = player.playable
+templates.env.filters["sterne"] = lambda n: f"{n / 2:.1f}".replace(".0", "").replace(".", ",")
+templates.env.globals["heute"] = lambda: __import__("datetime").datetime.now(
+    __import__("datetime").timezone.utc).date().isoformat()
 templates.env.filters["fromjson"] = lambda s: json.loads(s) if s else None
 templates.env.filters["zeit"] = lambda d: (__import__("datetime").datetime.fromisoformat(d).astimezone()
                                            .strftime("%d.%m.%Y %H:%M")) if d else "noch nie"
@@ -169,7 +215,16 @@ def base(request: Request) -> str:
 def render(request: Request, name: str, **ctx):
     return templates.TemplateResponse(request, name, {"base": base(request), "tmdb_on": bool(tmdb),
                                                       "pending_imports": db.import_counts().get("pending", 0),
-                                                      "nav_tags": db.tags(), **ctx})
+                                                      "nav_tags": db.tags(), **view_ctx(request), **ctx})
+
+
+def view_ctx(request: Request) -> dict:
+    people, view = db.profiles(), db.view()
+    active = [p for p in people if p["id"] in view]
+    q = request.url.query
+    here = request.url.path + (f"?{q}" if q and "kategorie=" not in q else "")
+    return dict(profile=people, sicht=active, beide=len(active) > 1, hier=here if request.method == "GET" else "/",
+                sicht_name=active[0]["name"] if len(active) == 1 else ("Beide" if len(active) == 2 else "Alle"))
 
 
 def go(request: Request, path: str):
@@ -184,7 +239,11 @@ HOME_FULL = "Auf Home passen höchstens 3 Kategorien – erst bei einer anderen 
 @app.get("/", response_class=HTMLResponse)
 async def home(request: Request):
     galleries = []
-    for tag in [t for t in db.tags() if t["on_home"]][:HOME_TAGS]:
+    rank, home_tags = {}, []                                # bei „Beide“ abwechselnd aus beiden Profilen
+    for t in (t for t in db.tags() if t["on_home"]):
+        rank[t["profile_id"]] = rank.get(t["profile_id"], 0) + 1
+        home_tags.append((rank[t["profile_id"]], t))
+    for tag in [t for _, t in sorted(home_tags, key=lambda x: x[0])][:HOME_TAGS]:
         movies = db.list_movies(tag=tag["id"], sort="tagged", limit=300)
         galleries.append({"tag": tag, "all": movies,
                           "movies": random.sample(movies, min(6, len(movies)))})
@@ -195,7 +254,8 @@ async def home(request: Request):
     else:
         featured = next((m for m in latest if m.get("backdrop_path")), latest[0] if latest else None)
         eyebrow = "Zuletzt hinzugefügt"
-    return render(request, "home.html", stats=db.stats(), galleries=galleries, featured=featured,
+    zu_bewerten = 0 if len(db.view()) > 1 else db.next_to_rate(db.view()[0])[1]["offen"]
+    return render(request, "home.html", zu_bewerten=zu_bewerten, stats=db.stats(), galleries=galleries, featured=featured,
                   eyebrow=eyebrow, has_movies=bool(latest), page="home")
 
 
@@ -232,14 +292,14 @@ def group_items(movies: list[dict]) -> list[dict]:
 @app.get("/sammlung", response_class=HTMLResponse)
 async def collection(request: Request, q: str = "", genre: str = "", source: str = "",
                      sort: str = "added", alle: int = 0, kategorie: str = "", art: str = "",
-                     reihen: str = "", f: str = ""):
+                     reihen: str = "", f: str = "", status: str = ""):
     tag = int(kategorie) if kategorie.isdigit() else None
     art = art if art in ("movie", "tv") else ""
     # „Reihen zusammenfassen“ merkt sich die App; f=1 heißt: kommt aus dem Filterformular
     grouped = (reihen == "1") if (f or reihen) else request.cookies.get("cinema_reihen") == "1"
     movies = db.list_movies(q=q, genre=genre, source=source, sort=sort, only_owned=not alle and not tag, tag=tag,
-                            media=art)
-    ctx = dict(movies=movies, q=q, genre=genre, source=source, sort=sort, alle=alle, kategorie=tag, art=art,
+                            media=art, status=status)
+    ctx = dict(movies=movies, q=q, genre=genre, source=source, sort=sort, alle=alle, kategorie=tag, art=art, status=status,
                genres=db.genres(), tags=db.tags(), page="collection", grouped=grouped,
                items=group_items(movies) if grouped else [{"movie": m} for m in movies])
     if request.headers.get("HX-Request") and request.headers.get("HX-Target") == "grid":
@@ -366,10 +426,127 @@ async def delete_edition(request: Request, movie_id: int, edition_id: int):
 
 
 @app.post("/film/{movie_id}/gesehen")
-async def toggle_watched(request: Request, movie_id: int):
-    db.toggle_watched(movie_id)
+async def toggle_watched(request: Request, movie_id: int, wann: str = Form("")):
+    if wann == "heute":
+        db.watched_today(movie_id)
+    else:
+        db.toggle_watched(movie_id)
     changed()
     return go(request, f"/film/{movie_id}")
+
+
+def _stars(v: str) -> int | None:
+    return int(v) if v.isdigit() and 1 <= int(v) <= 10 else None
+
+
+def _active(profil: int) -> bool:
+    """Nur für Personen der aktuellen Sicht – ein altes Fenster darf nicht in ein anderes Profil schreiben."""
+    return profil in db.view()
+
+
+@app.post("/film/{movie_id}/sterne", response_class=HTMLResponse)
+async def rate_movie(request: Request, movie_id: int, profil: int = Form(...), sterne: str = Form("")):
+    movie = db.get_movie(movie_id)
+    if not movie or not _active(profil):
+        return HTMLResponse("Profil hat gewechselt. Bitte Seite neu laden.", status_code=409)
+    before = next(p["stars"] for p in movie["personen"] if p["id"] == profil)
+    value = _stars(sterne)
+    db.set_stars(profil, movie_id, None if value == before else value)      # gleicher Stern noch einmal: entfernen
+    changed()
+    if request.headers.get("HX-Request"):
+        return render(request, "partials/bewertung.html", m=db.get_movie(movie_id))
+    return go(request, f"/film/{movie_id}")
+
+
+@app.post("/film/{movie_id}/nicht-fuer-mich", response_class=HTMLResponse)
+async def not_for_me(request: Request, movie_id: int, profil: int = Form(...)):
+    movie = db.get_movie(movie_id)
+    if not movie or not _active(profil):
+        return HTMLResponse("Profil hat gewechselt. Bitte Seite neu laden.", status_code=409)
+    before = next(p["not_for_me"] for p in movie["personen"] if p["id"] == profil)
+    db.set_not_for_me(profil, movie_id, not before)
+    if request.headers.get("HX-Request"):
+        return render(request, "partials/bewertung.html", m=db.get_movie(movie_id))
+    return go(request, f"/film/{movie_id}")
+
+
+# ---------------- Schnellbewertung ----------------
+def _rate_ctx(profil: int, movie_id: int | None = None, last: int | None = None) -> dict:
+    nxt, counts = db.next_to_rate(profil)
+    movie = db.get_movie(movie_id or nxt) if (movie_id or nxt) else None
+    return dict(m=movie, counts=counts, person=next(p for p in db.profiles() if p["id"] == profil),
+                last=db.get_movie(last) if last else None)
+
+
+@app.get("/bewerten", response_class=HTMLResponse)
+async def rate_page(request: Request):
+    view = db.view()
+    ctx = _rate_ctx(view[0]) if len(view) == 1 else {}
+    return render(request, "rate.html", page="rate", **ctx)
+
+
+@app.post("/bewerten/{movie_id}", response_class=HTMLResponse)
+async def rate_step(request: Request, movie_id: int, profil: int = Form(...), wert: str = Form(...)):
+    if db.view() != (profil,) or not db.get_movie(movie_id):
+        return HTMLResponse("Profil hat gewechselt. Bitte Seite neu laden.", status_code=409)
+    if wert == "zurueck":
+        db.set_stars(profil, movie_id, None)
+        db.set_skipped(profil, movie_id, None)
+        db.set_not_for_me(profil, movie_id, False)
+        return render(request, "partials/rate_card.html", **_rate_ctx(profil, movie_id))
+    if _stars(wert):
+        db.set_stars(profil, movie_id, _stars(wert))
+    elif wert in ("ungesehen", "unklar"):
+        db.set_skipped(profil, movie_id, wert)
+    elif wert == "nicht":
+        db.set_not_for_me(profil, movie_id, True)
+    mqtt.publish(full_stats())
+    return render(request, "partials/rate_card.html", **_rate_ctx(profil, last=movie_id))
+
+
+# ---------------- Profile verwalten ----------------
+@app.post("/profil/wechseln")
+async def switch_profile(request: Request, sicht: str = Form(...), zurueck: str = Form("/")):
+    if not zurueck.startswith("/") or zurueck.startswith("//") or "\\" in zurueck:
+        zurueck = "/"
+    resp = go(request, zurueck)
+    if sicht == "beide" or (sicht.isdigit() and int(sicht) in [p["id"] for p in db.profiles()]):
+        # Eigenes Konto: nach dem Filmabend wieder das eigene Profil. Gemeinsames Gerät: Auswahl bleibt.
+        resp.set_cookie(VIEW_COOKIE, f"{request.state.uid}:{sicht}", samesite="lax", httponly=True,
+                        max_age=365 * 86400 if request.state.shared else 12 * 3600)
+    return resp
+
+
+@app.post("/profile")
+async def add_profile(request: Request, name: str = Form(...), color: str = Form("")):
+    ok = db.add_profile(name, color or None)
+    return go(request, "/einstellungen" + ("" if ok else "?meldung=Name fehlt oder ist schon vergeben.") + "#profile")
+
+
+@app.post("/profile/{profile_id}")
+async def update_profile(request: Request, profile_id: int, name: str = Form(...), color: str = Form("")):
+    ok = db.update_profile(profile_id, name, color)
+    return go(request, "/einstellungen" + ("" if ok else "?meldung=Name fehlt oder ist schon vergeben.") + "#profile")
+
+
+@app.post("/profile/{profile_id}/loeschen")
+async def delete_profile(request: Request, profile_id: int):
+    ok = db.delete_profile(profile_id)
+    return go(request, "/einstellungen" + ("" if ok else "?meldung=Das letzte Profil bleibt.") + "#profile")
+
+
+@app.post("/konten")
+async def set_account(request: Request, user_id: str = Form(...), zuordnung: str = Form(...)):
+    me = request.state.uid
+    if user_id == me and zuordnung == "gesperrt":
+        return go(request, "/einstellungen?meldung=Das eigene Konto lässt sich nicht sperren.#profile")
+    if me and user_id != me:
+        # Nicht aussperren: Sobald ein Konto verbunden ist, brauchen neue Konten eine Freigabe
+        mine = next((a for a in db.accounts() if a["user_id"] == me), None)
+        if mine and mine["mode"] == "neu":
+            db.set_account(me, "geteilt")
+    db.set_account(user_id, zuordnung)
+    return go(request, "/einstellungen#profile")
 
 
 @app.post("/film/{movie_id}/loeschen")
@@ -381,23 +558,29 @@ async def delete_movie(request: Request, movie_id: int):
 
 @app.post("/film/{movie_id}/kategorie/{tag_id}")
 async def toggle_tag(request: Request, movie_id: int, tag_id: int):
-    db.toggle_tag(movie_id, tag_id)
+    if any(x["id"] == tag_id for x in db.tags()):          # nur eigene Kategorien
+        db.toggle_tag(movie_id, tag_id)
     if request.headers.get("HX-Request"):
         return render(request, "partials/movie_tags.html", m=db.get_movie(movie_id), tags=db.tags())
     return go(request, f"/film/{movie_id}")
 
 
 @app.post("/kategorien")
-async def add_tag(request: Request, name: str = Form(...), color: str = Form(""), on_home: str = Form("")):
-    full = bool(on_home) and sum(1 for x in db.tags() if x["on_home"]) >= HOME_TAGS
-    db.add_tag(name, color or None, bool(on_home) and not full)
+async def add_tag(request: Request, name: str = Form(...), color: str = Form(""), on_home: str = Form(""),
+                  profil: str = Form("")):
+    pid = int(profil) if profil.isdigit() and int(profil) in db.view() else db.view()[0]
+    full = bool(on_home) and sum(1 for x in db.tags() if x["on_home"] and x["profile_id"] == pid) >= HOME_TAGS
+    db.add_tag(name, color or None, bool(on_home) and not full, pid)
     return go(request, "/einstellungen?meldung=" + HOME_FULL + "#kategorien" if full else "/einstellungen#kategorien")
 
 
 @app.post("/kategorien/{tag_id}")
 async def update_tag(request: Request, tag_id: int, name: str = Form(...), color: str = Form("#e8b04a"),
                      on_home: str = Form("")):
-    others = sum(1 for x in db.tags() if x["on_home"] and x["id"] != tag_id)
+    owner = next((x["profile_id"] for x in db.tags() if x["id"] == tag_id), None)
+    if owner is None:                                      # gehört zu einem anderen Profil
+        return go(request, "/einstellungen#kategorien")
+    others = sum(1 for x in db.tags() if x["on_home"] and x["id"] != tag_id and x["profile_id"] == owner)
     full = bool(on_home) and others >= HOME_TAGS
     db.update_tag(tag_id, name, color, bool(on_home) and not full)
     return go(request, "/einstellungen?meldung=" + HOME_FULL + "#kategorien" if full else "/einstellungen#kategorien")
@@ -405,7 +588,8 @@ async def update_tag(request: Request, tag_id: int, name: str = Form(...), color
 
 @app.post("/kategorien/{tag_id}/loeschen")
 async def delete_tag(request: Request, tag_id: int):
-    db.delete_tag(tag_id)
+    if any(x["id"] == tag_id for x in db.tags()):
+        db.delete_tag(tag_id)
     return go(request, "/einstellungen#kategorien")
 
 
@@ -433,7 +617,7 @@ async def settings_page(request: Request, importiert: int | None = None, meldung
         v.sort(key=lambda x: x[1].lower())
     ai = ai_task_entity() or next((e for e, _ in ents["ai_task"] if "claude" in e), "") or \
         (ents["ai_task"][0][0] if ents["ai_task"] else "")
-    return render(request, "settings.html", stats=db.stats(), mqtt_on=mqtt.ready.is_set(), tags=db.tags(),
+    return render(request, "settings.html", konten=db.accounts(), ich=request.state.uid, stats=db.stats(), mqtt_on=mqtt.ready.is_set(), tags=db.tags(),
                   mailboxes=mailbox_store.public(), legacy_mailboxes=legacy_mailboxes,
                   mail_interval=settings.mail_interval, last_sync=db.meta_get("last_sync"), importiert=importiert,
                   postfach=postfach,
@@ -706,6 +890,10 @@ async def split_save(request: Request, movie_id: int):
         for tag_id in movie["tag_ids"]:
             if tag_id not in db.get_movie(new_id)["tag_ids"]:
                 db.toggle_tag(new_id, tag_id)
+        with db.conn() as c:                               # Sterne galten der Box, nicht den einzelnen Filmen
+            for p in movie["personen"]:
+                if p["watched"]:
+                    db._merge(c, {"profile_id": p["id"], "movie_id": new_id, "watched": 1})
         for e in movie["editions"]:
             ed = {k: e[k] for k in ("source", "kind", "purchase_date", "order_id", "store_id", "video", "hdr",
                                     "audio", "cut", "steelbook", "deep_link")}

@@ -17,14 +17,19 @@
     </select>
     <select name="kategorie">
       <option value="">Alle Kategorien</option>
-      {% for t in tags %}<option value="{{ t.id }}" {{ 'selected' if t.id == kategorie }}>{{ t.name }} ({{ t.count }})</option>{% endfor %}
+      {% for t in tags %}<option value="{{ t.id }}" {{ 'selected' if t.id == kategorie }}>{{ t.name }}{% if beide %} · {{ t.profil }}{% endif %} ({{ t.count }})</option>{% endfor %}
     </select>
     <select name="source">
       <option value="">Alle Quellen</option>
       {% for k, v in SOURCES.items() %}<option value="{{ k }}" {{ 'selected' if k == source }}>{{ v }}</option>{% endfor %}
     </select>
+    <select name="status">
+      <option value="">Gesehen &amp; ungesehen</option>
+      {% for k, v in {'ungesehen': 'Ungesehen', 'gesehen': 'Gesehen', 'sterne4': 'Ab 4 Sternen', 'sterne3': 'Ab 3 Sternen', 'unbewertet': 'Noch nicht bewertet', 'nicht': 'Nicht für mich'}.items() %}
+      <option value="{{ k }}" {{ 'selected' if k == status }}>{{ v }}</option>{% endfor %}
+    </select>
     <select name="sort">
-      {% for k, v in {'added': 'Zuletzt hinzugefügt', 'title': 'Titel A–Z', 'year': 'Erscheinungsjahr', 'rating': 'TMDB-Bewertung', 'imdb': 'IMDb-Wertung', 'runtime': 'Laufzeit'}.items() %}
+      {% for k, v in {'added': 'Zuletzt hinzugefügt', 'title': 'Titel A–Z', 'year': 'Erscheinungsjahr', 'stars': 'Eigene Sterne', 'lange': 'Lange nicht gesehen', 'rating': 'TMDB-Bewertung', 'imdb': 'IMDb-Wertung', 'runtime': 'Laufzeit'}.items() %}
       <option value="{{ k }}" {{ 'selected' if k == sort }}>{{ v }}</option>{% endfor %}
     </select>
     <label class="chk"><input type="checkbox" name="reihen" value="1" {{ 'checked' if grouped }}> Reihen zusammenfassen</label>

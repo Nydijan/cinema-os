@@ -2,7 +2,7 @@
   {% for t in tags %}
   <button class="chip{{ ' on' if t.id in m.tag_ids }}" style="--tag: {{ t.color }}"
           hx-post="{{ base }}/film/{{ m.id }}/kategorie/{{ t.id }}" hx-target="#movie-tags" hx-swap="outerHTML">
-    {{ '✓ ' if t.id in m.tag_ids else '+ ' }}{{ t.name }}
+    {{ '✓ ' if t.id in m.tag_ids else '+ ' }}{{ t.name }}{% if beide %} · {{ t.profil }}{% endif %}
   </button>
   {% endfor %}
   <a class="chip ghost" href="{{ base }}/einstellungen#kategorien">Kategorien verwalten</a>

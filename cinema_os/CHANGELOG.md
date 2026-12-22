@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0
+
+- Profile: Sterne, „Gesehen“, Kategorien und Startseite gehören jetzt je einer Person. Das Home-Assistant-Konto wählt das Profil, der Umschalter wechselt zu einer anderen Person oder zu „Beide“. Bisherige Kategorien und Häkchen gehen an das erste Profil.
+- Sterne: 1 bis 5 in halben Schritten, direkt beim Film. „Nicht für mich“ für alles, was nie infrage kommt.
+- Schnellbewertung: Titel nacheinander bewerten oder überspringen, der letzte Schritt lässt sich zurücknehmen.
+- „Gesehen“ mit Datum, neu sortieren nach „Eigene Sterne“ und „Lange nicht gesehen“, filtern nach gesehen, Sternen und unbewertet.
+- Cinema OS erscheint auch bei Konten ohne Administratorrechte in der Seitenleiste. Konten ohne Profil sehen die Sammlung erst nach Freigabe unter Setup → Profile.
+- Sicherung (JSON-Export) enthält Profile und Sterne. Ältere Sicherungen lassen sich weiter einspielen.
+
 ## 0.6.9
 
 - Sicherung (JSON-Export) vollständig einspielen: Mehrere Ausgaben derselben Quelle, Staffeln, „Gesehen“, Wertungen und das Hinzugefügt-Datum gehen nicht mehr verloren. Erneutes Einspielen erzeugt weiterhin keine Dubletten.

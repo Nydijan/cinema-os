@@ -26,6 +26,14 @@ Läuft der Mosquitto-Broker, legt Cinema OS automatisch ein Gerät „Cinema OS�
 
 Leihfilme zählen nicht zur Sammlung.
 
+## Profile und Sterne
+
+Unter **Setup → Profile** legst du für jede Person ein Profil an. Heißt es wie das Home-Assistant-Konto, verbindet Cinema OS beides von selbst, sonst ordnest du das Konto dort zu. Für ein gemeinsames Tablet wählst du „Gemeinsames Gerät“ und wechselst mit dem Umschalter.
+
+Persönlich sind Sterne, „Gesehen“, „Nicht für mich“, Kategorien und Startseite. Filme, Ausgaben, Reihen und Wiedergabe sind gemeinsam. Der Sensor für ungesehene Filme zählt für das erste Profil.
+
+Profile trennen den Geschmack, sie sind kein Zugriffsschutz: Wer freigeschaltet ist, kann umschalten und auch die Sammlung und das Setup ändern.
+
 ## Datensicherung
 
 Die Datenbank liegt in `/data` und ist in jedem Home-Assistant-Backup enthalten. Unter **Setup** gibt es zusätzlich einen Export als JSON-Datei, der sich wieder einspielen lässt.

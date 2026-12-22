@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Bewerten · Cinema OS{% endblock %}
+{% block content %}
+<div class="wrap">
+  <h1>Schnellbewertung</h1>
+  {% if beide %}
+  <p class="muted">Hier bewertet immer eine Person. Wer ist dran?</p>
+  <form method="post" action="{{ base }}/profil/wechseln" class="actions">
+    <input type="hidden" name="zurueck" value="/bewerten">
+    {% for p in profile %}<button class="btn gold" name="sicht" value="{{ p.id }}">{{ p.name }}</button>{% endfor %}
+  </form>
+  {% else %}
+  <p class="muted">Linke Sternhälfte = halber Stern. Eine Bewertung setzt den Titel auf „Gesehen“.{% if profile|length > 1 %} Es zählt für <b>{{ person.name }}</b>.{% endif %}</p>
+  {% include "partials/rate_card.html" %}
+  {% endif %}
+</div>
+{% endblock %}

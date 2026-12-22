@@ -6,7 +6,9 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 5
+from . import profiles
+
+SCHEMA_VERSION = 6
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS movies (
@@ -55,13 +57,6 @@ CREATE TABLE IF NOT EXISTS editions (
 );
 CREATE INDEX IF NOT EXISTS idx_editions_movie ON editions(movie_id);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
-CREATE TABLE IF NOT EXISTS tags (
-    id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
-    color TEXT NOT NULL DEFAULT '#e8b04a',
-    on_home INTEGER NOT NULL DEFAULT 0,
-    position INTEGER NOT NULL DEFAULT 0
-);
 CREATE TABLE IF NOT EXISTS imports (
     id INTEGER PRIMARY KEY,
     provider TEXT NOT NULL,
@@ -182,18 +177,20 @@ def migrate_movies_v5(path: Path) -> None:
         c.close()
 
 
-class Database:
+class Database(profiles.ProfileStore):
     def __init__(self, path: Path):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         if self.path.exists():
             migrate_movies_v5(self.path)
+            profiles.migrate_v6(self.path)
         with self.conn() as c:
-            c.executescript(SCHEMA)
+            c.executescript(profiles.SCHEMA + SCHEMA)
+            self._ensure_profile(c)
             if not c.execute("SELECT value FROM meta WHERE key='tags_seeded'").fetchone():
                 for i, (name, color, home) in enumerate(DEFAULT_TAGS):
-                    c.execute("INSERT OR IGNORE INTO tags (name, color, on_home, position) VALUES (?,?,?,?)",
-                              (name, color, home, i))
+                    c.execute("INSERT OR IGNORE INTO tags (profile_id, name, color, on_home, position) "
+                              "SELECT MIN(id),?,?,?,? FROM profiles", (name, color, home, i))
                 c.execute("INSERT INTO meta VALUES ('tags_seeded', '1')")
             cols = {r["name"] for r in c.execute("PRAGMA table_info(editions)")}
             if "ean" not in cols:
@@ -254,7 +251,7 @@ class Database:
             movie["editions"] = [dict(e) for e in c.execute(
                 "SELECT * FROM editions WHERE movie_id=? ORDER BY created_at", (movie_id,))]
             movie["tag_ids"] = [r[0] for r in c.execute("SELECT tag_id FROM movie_tags WHERE movie_id=?", (movie_id,))]
-            return movie
+        return self.personal([movie])[0]
 
     def relink_movie(self, movie_id: int, data: dict) -> int:
         """Ordnet einem Film andere TMDB-Daten zu. Gibt es den Ziel-Film schon,
@@ -268,8 +265,7 @@ class Database:
                 c.execute("UPDATE editions SET movie_id=? WHERE movie_id=?", (target, movie_id))
                 c.execute("INSERT OR IGNORE INTO movie_tags (movie_id, tag_id) SELECT ?, tag_id FROM movie_tags WHERE movie_id=?",
                           (target, movie_id))
-                c.execute("UPDATE movies SET watched = MAX(watched, (SELECT watched FROM movies WHERE id=?)) WHERE id=?",
-                          (movie_id, target))
+                self.merge_personal(c, movie_id, target)
                 c.execute("UPDATE imports SET movie_id=? WHERE movie_id=?", (target, movie_id))
                 c.execute("DELETE FROM movies WHERE id=?", (movie_id,))
                 return target
@@ -288,13 +284,11 @@ class Database:
         with self.conn() as c:
             c.execute("DELETE FROM movies WHERE id=?", (movie_id,))
 
-    def toggle_watched(self, movie_id: int) -> None:
-        with self.conn() as c:
-            c.execute("UPDATE movies SET watched = 1 - watched, updated_at=? WHERE id=?", (now(), movie_id))
-
     def list_movies(self, q: str = "", genre: str = "", source: str = "", sort: str = "added",
                     only_owned: bool = False, tag: int | None = None, limit: int | None = None,
-                    media: str = "", reihe: int | None = None) -> list[dict]:
+                    media: str = "", reihe: int | None = None, status: str = "") -> list[dict]:
+        ids = ",".join(str(i) for i in self.view())
+        pm = f"FROM profile_movies pm WHERE pm.movie_id=m.id AND pm.profile_id IN ({ids})"
         sql = """SELECT m.*, GROUP_CONCAT(DISTINCT e.source) AS sources,
                         MAX(CASE WHEN e.video='4K' THEN 1 ELSE 0 END) AS has_4k,
                         MAX(CASE WHEN e.kind='kauf' THEN 1 ELSE 0 END) AS owned,
@@ -323,6 +317,16 @@ class Database:
             where.append("(m.id IN (SELECT movie_id FROM reihe_movies WHERE reihe_id=?) OR m.collection_id IN "
                          "(SELECT tmdb_id FROM reihen WHERE id=? AND kind='tmdb'))")
             args += [reihe, reihe]
+        cond = {
+            "ungesehen": f"NOT EXISTS (SELECT 1 {pm} AND pm.watched=1)",
+            "gesehen": f"(SELECT COUNT(*) {pm} AND pm.watched=1)={len(self.view())}",
+            "unbewertet": f"(SELECT COUNT(pm.stars) {pm})<{len(self.view())}",
+            "sterne3": f"(SELECT MIN(pm.stars) {pm})>=6 AND (SELECT COUNT(pm.stars) {pm})={len(self.view())}",
+            "sterne4": f"(SELECT MIN(pm.stars) {pm})>=8 AND (SELECT COUNT(pm.stars) {pm})={len(self.view())}",
+            "nicht": f"EXISTS (SELECT 1 {pm} AND pm.not_for_me=1)",
+        }.get(status)
+        if cond:
+            where.append(cond)
         if where:
             sql += " WHERE " + " AND ".join(where)
         sql += " GROUP BY m.id ORDER BY " + {
@@ -330,6 +334,10 @@ class Database:
             "year": "m.year DESC, m.title",
             "rating": "m.rating DESC",
             "imdb": "CAST(json_extract(m.omdb, '$.imdb') AS REAL) DESC NULLS LAST, m.rating DESC",
+            "stars": f"(SELECT COUNT(pm.stars) {pm}) DESC, (SELECT MIN(pm.stars) {pm}) DESC, "
+                     f"(SELECT SUM(pm.stars) {pm}) DESC, m.title COLLATE NOCASE",
+            "lange": f"(SELECT MIN(pm.watched) {pm} AND pm.watched=1) DESC, "
+                     f"COALESCE((SELECT MAX(pm.watched_at) {pm}), '') ASC, m.title COLLATE NOCASE",
             "runtime": "m.runtime DESC",
             "tagged": "(SELECT MAX(added_at) FROM movie_tags WHERE movie_id=m.id AND tag_id=?) DESC",
         }.get(sort, "m.added_at DESC")
@@ -346,7 +354,7 @@ class Database:
                 m["besitz"] = bool(row["besitz"])
                 m["nur_leihe"] = bool(row["geliehen"]) and not m["besitz"]
                 out.append(m)
-            return out
+        return self.personal(out) if out else out
 
     def genres(self) -> list[str]:
         found = set()
@@ -524,24 +532,27 @@ class Database:
     def tags(self) -> list[dict]:
         with self.conn() as c:
             rows = [dict(r) for r in c.execute(
-                """SELECT t.*, (SELECT COUNT(*) FROM movie_tags mt WHERE mt.tag_id=t.id) AS count
-                   FROM tags t ORDER BY t.position, t.name""")]
+                f"""SELECT t.*, p.name AS profil, (SELECT COUNT(*) FROM movie_tags mt WHERE mt.tag_id=t.id) AS count
+                   FROM tags t JOIN profiles p ON p.id=t.profile_id WHERE p.id IN ({",".join(map(str, self.view()))})
+                   ORDER BY p.id, t.position, t.name""")]
         for r in rows:                                   # auch schon gespeicherte, ungültige Farben entschärfen
             r["color"] = safe_color(r.get("color")) or TAG_COLORS[0]
         return rows
 
-    def add_tag(self, name: str, color: str | None = None, on_home: bool = False) -> int | None:
+    def add_tag(self, name: str, color: str | None = None, on_home: bool = False,
+                profile_id: int | None = None) -> int | None:
+        pid = profile_id or self.view()[0]
         name = name.strip()[:40]
         if not name:
             return None
         with self.conn() as c:
-            n = c.execute("SELECT COUNT(*), COALESCE(MAX(position),0) FROM tags").fetchone()
+            n = c.execute("SELECT COUNT(*), COALESCE(MAX(position),0) FROM tags WHERE profile_id=?", (pid,)).fetchone()
             color = safe_color(color) or TAG_COLORS[n[0] % len(TAG_COLORS)]
             try:
-                return c.execute("INSERT INTO tags (name, color, on_home, position) VALUES (?,?,?,?)",
-                                 (name, color, int(on_home), n[1] + 1)).lastrowid
+                return c.execute("INSERT INTO tags (profile_id, name, color, on_home, position) VALUES (?,?,?,?,?)",
+                                 (pid, name, color, int(on_home), n[1] + 1)).lastrowid
             except sqlite3.IntegrityError:
-                return c.execute("SELECT id FROM tags WHERE name=?", (name,)).fetchone()[0]
+                return c.execute("SELECT id FROM tags WHERE name=? AND profile_id=?", (name, pid)).fetchone()[0]
 
     def update_tag(self, tag_id: int, name: str, color: str, on_home: bool) -> None:
         color = safe_color(color) or TAG_COLORS[0]
@@ -677,6 +688,7 @@ class Database:
 
     # ---------- Auswertung ----------
     def stats(self) -> dict:
+        ids = ",".join(str(i) for i in self.view())
         with self.conn() as c:
             one = lambda sql, *a: c.execute(sql, a).fetchone()[0]
             owned = ("SELECT DISTINCT e.movie_id FROM editions e JOIN movies m ON m.id=e.movie_id "
@@ -694,7 +706,8 @@ class Database:
                 "amazon": one("SELECT COUNT(DISTINCT movie_id) FROM editions WHERE source='amazon' AND kind!='leihe'"),
                 "physical": one("SELECT COUNT(DISTINCT movie_id) FROM editions WHERE source IN ('uhd','bluray','dvd')"),
                 "uhd": one("SELECT COUNT(DISTINCT movie_id) FROM editions WHERE video='4K' AND kind!='leihe'"),
-                "unwatched": one(f"SELECT COUNT(*) FROM movies WHERE watched=0 AND id IN ({owned})"),
+                "unwatched": one(f"SELECT COUNT(*) FROM movies WHERE id IN ({owned}) AND id NOT IN (SELECT movie_id "
+                                 f"FROM profile_movies WHERE watched=1 AND profile_id IN ({ids}))"),
                 "pending": one("SELECT COUNT(*) FROM imports WHERE status='pending'")
                            + one("SELECT COUNT(*) FROM editions WHERE kind='offen'"),
                 "value": round(one("SELECT COALESCE(SUM(price),0) FROM editions WHERE kind!='leihe'"), 2),
@@ -705,11 +718,16 @@ class Database:
 
     def export(self) -> dict:
         with self.conn() as c:
+            seen = {r[0] for r in c.execute("SELECT movie_id FROM profile_movies WHERE watched=1 AND profile_id="
+                                            "(SELECT MIN(id) FROM profiles)")}
             return {
                 "app": "cinema_os",
                 "schema_version": SCHEMA_VERSION,
                 "exported_at": now(),
-                "movies": [_movie(r) for r in c.execute("SELECT * FROM movies ORDER BY id")],
+                "movies": [{**_movie(r), "watched": int(r["id"] in seen)}        # „watched“ = erstes Profil, für ältere Versionen
+                           for r in c.execute("SELECT * FROM movies ORDER BY id")],
+                "profiles": [dict(r) for r in c.execute("SELECT * FROM profiles ORDER BY id")],
+                "profile_movies": [dict(r) for r in c.execute("SELECT * FROM profile_movies ORDER BY profile_id, movie_id")],
                 "editions": [dict(r) for r in c.execute("SELECT * FROM editions ORDER BY id")],
                 "tags": [dict(r) for r in c.execute("SELECT * FROM tags ORDER BY position")],
                 "movie_tags": [dict(r) for r in c.execute("SELECT * FROM movie_tags")],
@@ -721,6 +739,8 @@ class Database:
 
     def import_data(self, payload: dict) -> int:
         """Spielt einen Export ein. Vorhandene Filme (gleiche TMDB-ID) werden übersprungen."""
+        people = self._import_profiles(payload.get("profiles") or [])
+        first = self.profiles()[0]["id"]
         id_map, added, restore = {}, 0, []
         for m in payload.get("movies", []):
             before = self.find_by_tmdb(m.get("tmdb_id"), m.get("media") or "movie") or \
@@ -740,12 +760,16 @@ class Database:
                         c.execute("UPDATE editions SET created_at=? WHERE id=?", (str(e["created_at"]), eid))
         with self.conn() as c:
             for movie_id, m, new in restore:
-                if m.get("watched"):
-                    c.execute("UPDATE movies SET watched=1 WHERE id=?", (movie_id,))
+                if m.get("watched") and not people:            # Sicherung von vor 0.7 kennt keine Profile
+                    self._merge(c, {"profile_id": first, "movie_id": movie_id, "watched": 1})
                 if new:
                     c.execute("UPDATE movies SET added_at=COALESCE(?, added_at), omdb=? WHERE id=?",
                               (m.get("added_at"), json.dumps(m["omdb"]) if m.get("omdb") else None, movie_id))
-        tag_map = {t["id"]: self.add_tag(t["name"], t.get("color"), t.get("on_home")) for t in payload.get("tags", [])}
+            for r in payload.get("profile_movies", []):
+                if r["profile_id"] in people and r["movie_id"] in id_map:
+                    self._merge(c, {**r, "profile_id": people[r["profile_id"]], "movie_id": id_map[r["movie_id"]]})
+        tag_map = {t["id"]: self.add_tag(t["name"], t.get("color"), t.get("on_home"),
+                                         people.get(t.get("profile_id"), first)) for t in payload.get("tags", [])}
         with self.conn() as c:
             for mt in payload.get("movie_tags", []):
                 if mt["movie_id"] in id_map and tag_map.get(mt["tag_id"]):
@@ -780,6 +804,21 @@ class Database:
             row = c.execute("SELECT id FROM movies WHERE tmdb_id IS NULL AND title=? AND COALESCE(year,0)=?",
                             (m.get("title"), m.get("year") or 0)).fetchone()
             return row["id"] if row else None
+
+    def _import_profiles(self, wanted: list[dict]) -> dict[int, int]:
+        """Profile einer Sicherung den vorhandenen zuordnen (gleicher Name), fehlende anlegen."""
+        have, out = self.profiles(), {}
+        with self.conn() as c:
+            unused = not c.execute("SELECT 1 FROM profile_movies").fetchone() \
+                and not c.execute("SELECT 1 FROM movie_tags").fetchone()
+        if wanted and len(have) == 1 and unused and have[0]["name"] == profiles.DEFAULT_NAME:
+            self.update_profile(have[0]["id"], str(wanted[0]["name"]), str(wanted[0].get("color") or have[0]["color"]))
+        for p in wanted:
+            match = next((h for h in self.profiles() if h["name"].lower() == str(p["name"]).lower()), None)
+            pid = match["id"] if match else self.add_profile(str(p["name"]), p.get("color"))
+            if pid:
+                out[p["id"]] = pid
+        return out
 
     def _missing_editions(self, movie_id: int, wanted: list[dict]) -> list[dict]:
         """Ausgaben aus einer Sicherung, die es beim Film noch nicht gibt.

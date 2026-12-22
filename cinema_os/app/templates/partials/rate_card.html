@@ -1,0 +1,17 @@
+<div id="rate" class="ratecard">
+  <p class="muted small">{{ counts.bewertet }} bewertet · {{ counts.offen }} offen</p>
+  {% if m %}
+  {% set url = base ~ '/bewerten/' ~ m.id %}
+  <div class="rimg">{% if m.poster_path %}<img src="{{ poster(m.poster_path, 'w500') }}" alt="">{% else %}<div class="noimg">{{ m.title }}</div>{% endif %}</div>
+  <h2>{{ m.title }}</h2>
+  <p class="muted small">{{ m.year or '' }}{% if m.media == 'tv' %} · Serie{% endif %}{% if m.director %} · {{ m.director }}{% endif %}</p>
+  {% with feld = 'wert', person_id = person.id, wert = none, ziel = '#rate', gross = True %}{% include "partials/sterne.html" %}{% endwith %}
+  <div class="ract">
+    {% for k, v in (('ungesehen', 'Nicht gesehen'), ('unklar', 'Weiß nicht mehr'), ('nicht', 'Nicht für mich')) %}
+    <button type="button" class="btn" hx-post="{{ url }}" hx-vals='{"profil": {{ person.id }}, "wert": "{{ k }}"}' hx-target="#rate" hx-swap="outerHTML">{{ v }}</button>{% endfor %}
+  </div>
+  {% else %}
+  <div class="empty"><h2>Alles durch</h2><p>Zu jedem Titel gibt es eine Antwort.</p><a class="btn" href="{{ base }}/sammlung?sort=stars">Deine Bestenliste</a></div>
+  {% endif %}
+  {% if last %}<button type="button" class="btn sm ghost" hx-post="{{ base }}/bewerten/{{ last.id }}" hx-vals='{"profil": {{ person.id }}, "wert": "zurueck"}' hx-target="#rate" hx-swap="outerHTML">← Zurück zu „{{ last.title }}“</button>{% endif %}
+</div>

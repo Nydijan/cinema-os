@@ -1,0 +1,10 @@
+{% if profile|length > 1 %}
+<details class="wer">
+  <summary><span class="pdots">{% for p in sicht %}<i style="background:{{ p.color }}">{{ p.name[0]|upper }}</i>{% endfor %}</span>{{ sicht_name }}<span class="caret">▾</span></summary>
+  <form method="post" action="{{ base }}/profil/wechseln">
+    <input type="hidden" name="zurueck" value="{{ hier }}">
+    {% for p in profile %}<button name="sicht" value="{{ p.id }}" class="{{ 'on' if not beide and sicht[0].id == p.id }}"><span class="pdots"><i style="background:{{ p.color }}">{{ p.name[0]|upper }}</i></span>{{ p.name }}</button>{% endfor %}
+    <button name="sicht" value="beide" class="{{ 'on' if beide }}"><span class="pdots">{% for p in profile %}<i style="background:{{ p.color }}">{{ p.name[0]|upper }}</i>{% endfor %}</span>{{ 'Beide' if profile|length == 2 else 'Alle' }}</button>
+  </form>
+</details>
+{% endif %}

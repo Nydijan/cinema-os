@@ -1,0 +1,13 @@
+<div id="bewertung" class="bewertung">
+  {% for p in m.personen if p.aktiv %}
+  <div class="brow">
+    {% if profile|length > 1 %}<span class="bname"><i style="background:{{ p.color }}"></i>{{ p.name }}</span>{% endif %}
+    {% with url = base ~ '/film/' ~ m.id ~ '/sterne', feld = 'sterne', person_id = p.id, wert = p.stars, ziel = '#bewertung' %}{% include "partials/sterne.html" %}{% endwith %}
+    <span class="muted small bwert">{% if p.stars %}{{ p.stars|sterne }}{% else %}noch nicht bewertet{% endif %}</span>
+    <button type="button" class="chip{{ ' on nein' if p.not_for_me }}" hx-post="{{ base }}/film/{{ m.id }}/nicht-fuer-mich" hx-vals='{"profil": {{ p.id }}}' hx-target="#bewertung" hx-swap="outerHTML">{{ '✓ ' if p.not_for_me }}Nicht für mich</button>
+  </div>
+  {% endfor %}
+  {% for p in m.personen if not p.aktiv and (p.stars or p.watched or p.not_for_me) %}
+  <div class="muted small"><i class="pdot" style="background:{{ p.color }}"></i>{{ p.name }}: {% if p.stars %}★ {{ p.stars|sterne }}{% elif p.watched %}gesehen, nicht bewertet{% endif %}{% if p.not_for_me %}{{ ' · ' if p.stars or p.watched }}„Nicht für mich“{% endif %}</div>
+  {% endfor %}
+</div>
