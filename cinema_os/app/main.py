@@ -222,7 +222,8 @@ def group_items(movies: list[dict]) -> list[dict]:
                 done.add(r["id"])
                 ms = sorted(members[r["id"]], key=lambda x: (x.get("year") or 9999, x["title"]))
                 total = len(r["parts"]) if r["kind"] == "tmdb" and r["parts"] else None
-                items.append({"reihe": r, "members": ms, "total": total})
+                items.append({"reihe": r, "members": ms, "total": total,
+                              "owned": sum(1 for x in ms if x["besitz"])})
         else:
             items.append({"movie": m})
     return items
@@ -867,10 +868,13 @@ async def reihe_page(request: Request, reihe_id: int, fehler: str = ""):
         slots += [{"part": None, "movie": m} for m in by_tmdb.values()]
     else:
         slots = [{"part": None, "movie": m} for m in members]
-    owned = sum(1 for x in slots if x["movie"])
+    owned = sum(1 for x in slots if x["movie"] and x["movie"]["besitz"])
+    offen = [x["part"] for x in slots if x["part"] and not (x["movie"] and x["movie"]["besitz"])]
+    fehlt = sum(1 for p in offen if p["released"])
     backdrop = r.get("backdrop_path") or next((m["backdrop_path"] for m in members if m.get("backdrop_path")), None)
     auto = [x for x in db.reihen() if x["kind"] == "tmdb"] if r["kind"] == "eigen" else []
-    return render(request, "reihe.html", r=r, slots=slots, owned=owned, members=members, backdrop=backdrop,
+    return render(request, "reihe.html", r=r, slots=slots, owned=owned, fehlt=fehlt,
+                  angekuendigt=len(offen) - fehlt, members=members, backdrop=backdrop,
                   auto=auto, fehler=fehler, page="reihen")
 
 

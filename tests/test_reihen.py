@@ -159,3 +159,20 @@ def test_cover_upload_validates(client):
     assert client.get("/titelbild/reihe-1-zzzz.png").status_code == 404
     client.post(f"/reihe/{rid}/titelbild/loeschen")
     assert client.get(f"/titelbild/{cover}").status_code == 404
+
+
+def test_rentals_do_not_count_as_owned(client):
+    a, b = add(client, 1), add(client, 2)
+    db = client.main.db
+    with db.conn() as c:
+        c.execute("UPDATE editions SET kind='leihe' WHERE movie_id=?", (b,))
+    sync(client)
+    [r] = [x for x in db.reihen() if x["kind"] == "tmdb"]
+    assert r["count"] == 1
+    page = client.get(f"/reihe/{r['id']}").text
+    assert "1</b> von 4" in page and "2 fehlen" in page and "1 angekündigt" in page and "geliehen" in page
+    grouped = client.get("/sammlung", params={"f": "1", "reihen": "1", "alle": "1"}).text
+    assert "1 von 4" in grouped
+    with db.conn() as c:
+        c.execute("UPDATE editions SET kind='leihe'")
+    assert not [x for x in db.reihen() if x["kind"] == "tmdb"]

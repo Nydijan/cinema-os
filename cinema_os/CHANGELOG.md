@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.9
+
+- Sicherung (JSON-Export) vollständig einspielen: Mehrere Ausgaben derselben Quelle, Staffeln, „Gesehen“, Wertungen und das Hinzugefügt-Datum gehen nicht mehr verloren. Erneutes Einspielen erzeugt weiterhin keine Dubletten.
+- Reihen: Geliehene Filme zählen nicht mehr als Besitz und tragen das Abzeichen „geliehen“. „Fehlt“ und „angekündigt“ werden getrennt gezählt.
+
 ## 0.6.8
 
 - Erfassungs-Schnittstelle: HDR und Ton werden mit übernommen. Bei schon vorhandener Version werden nur leere Angaben ergänzt, nichts überschrieben.

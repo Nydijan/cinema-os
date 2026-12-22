@@ -3,7 +3,7 @@
     {% if m.poster_path %}<img loading="lazy" src="{{ poster(m.poster_path, 'w342') }}" alt="{{ m.title }}">
     {% else %}<div class="noimg">{{ m.title }}</div>{% endif %}
   </div>
-  {% if m.has_4k or m.media == 'tv' %}<div class="corner">{% if m.media == 'tv' %}<span class="badge tvb">Serie</span>{% endif %}{% if m.has_4k %}<span class="badge k4">4K</span>{% endif %}</div>{% endif %}
+  {% if m.has_4k or m.media == 'tv' or m.nur_leihe %}<div class="corner">{% if m.nur_leihe %}<span class="badge">geliehen</span>{% endif %}{% if m.media == 'tv' %}<span class="badge tvb">Serie</span>{% endif %}{% if m.has_4k %}<span class="badge k4">4K</span>{% endif %}</div>{% endif %}
   <div class="t" title="{{ m.title }}">{{ m.title }}</div>
   <div class="s">
     {% if m.year %}<span class="muted small">{{ m.year }}</span>{% endif %}

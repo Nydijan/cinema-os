@@ -297,7 +297,9 @@ class Database:
                     media: str = "", reihe: int | None = None) -> list[dict]:
         sql = """SELECT m.*, GROUP_CONCAT(DISTINCT e.source) AS sources,
                         MAX(CASE WHEN e.video='4K' THEN 1 ELSE 0 END) AS has_4k,
-                        MAX(CASE WHEN e.kind='kauf' THEN 1 ELSE 0 END) AS owned
+                        MAX(CASE WHEN e.kind='kauf' THEN 1 ELSE 0 END) AS owned,
+                        MAX(CASE WHEN e.kind!='leihe' THEN 1 ELSE 0 END) AS besitz,
+                        MAX(CASE WHEN e.kind='leihe' THEN 1 ELSE 0 END) AS geliehen
                  FROM movies m LEFT JOIN editions e ON e.movie_id = m.id"""
         where, args = [], []
         if q:
@@ -341,6 +343,8 @@ class Database:
                 m = _movie(row)
                 m["sources"] = [s for s in (row["sources"] or "").split(",") if s]
                 m["has_4k"] = bool(row["has_4k"])
+                m["besitz"] = bool(row["besitz"])
+                m["nur_leihe"] = bool(row["geliehen"]) and not m["besitz"]
                 out.append(m)
             return out
 
@@ -415,12 +419,13 @@ class Database:
         return _reihe(row) if row else None
 
     def reihen(self) -> list[dict]:
-        """Alle Reihen mit mindestens einem eigenen Titel (eigene Universen immer)."""
+        """Alle Reihen mit mindestens einem eigenen Titel (eigene Universen immer). Leihen zählen nicht als Besitz."""
         with self.conn() as c:
             rows = [_reihe(r) for r in c.execute("SELECT * FROM reihen ORDER BY kind='tmdb', name COLLATE NOCASE")]
             for r in rows:
                 if r["kind"] == "tmdb":
-                    q = ("SELECT poster_path FROM movies WHERE collection_id=? ORDER BY year", (r["tmdb_id"],))
+                    q = ("SELECT poster_path FROM movies WHERE collection_id=? AND id IN "
+                         "(SELECT movie_id FROM editions WHERE kind!='leihe') ORDER BY year", (r["tmdb_id"],))
                 else:
                     q = ("SELECT m.poster_path FROM reihe_movies rm JOIN movies m ON m.id=rm.movie_id "
                          "WHERE rm.reihe_id=? ORDER BY " + ("rm.position" if r["sort"] == "manual" else "m.year"),
@@ -716,15 +721,30 @@ class Database:
 
     def import_data(self, payload: dict) -> int:
         """Spielt einen Export ein. Vorhandene Filme (gleiche TMDB-ID) werden übersprungen."""
-        id_map, added = {}, 0
+        id_map, added, restore = {}, 0, []
         for m in payload.get("movies", []):
             before = self.find_by_tmdb(m.get("tmdb_id"), m.get("media") or "movie") or \
                 (None if m.get("tmdb_id") else self.find_by_title(m))
             id_map[m["id"]] = before or self.add_movie(m)
             added += 0 if before else 1
+            restore.append((id_map[m["id"]], m, not before))
+        groups: dict[int, list[dict]] = {}
         for e in payload.get("editions", []):
-            if e["movie_id"] in id_map and not self.find_by_tmdb_and_order(id_map[e["movie_id"]], e):
-                self.add_edition(id_map[e["movie_id"]], e)
+            if e["movie_id"] in id_map:
+                groups.setdefault(id_map[e["movie_id"]], []).append(e)
+        for movie_id, eds in groups.items():
+            for e in self._missing_editions(movie_id, eds):
+                eid = self.add_edition(movie_id, e)
+                if e.get("created_at"):
+                    with self.conn() as c:
+                        c.execute("UPDATE editions SET created_at=? WHERE id=?", (str(e["created_at"]), eid))
+        with self.conn() as c:
+            for movie_id, m, new in restore:
+                if m.get("watched"):
+                    c.execute("UPDATE movies SET watched=1 WHERE id=?", (movie_id,))
+                if new:
+                    c.execute("UPDATE movies SET added_at=COALESCE(?, added_at), omdb=? WHERE id=?",
+                              (m.get("added_at"), json.dumps(m["omdb"]) if m.get("omdb") else None, movie_id))
         tag_map = {t["id"]: self.add_tag(t["name"], t.get("color"), t.get("on_home")) for t in payload.get("tags", [])}
         with self.conn() as c:
             for mt in payload.get("movie_tags", []):
@@ -761,11 +781,31 @@ class Database:
                             (m.get("title"), m.get("year") or 0)).fetchone()
             return row["id"] if row else None
 
-    def find_by_tmdb_and_order(self, movie_id: int, e: dict) -> bool:
+    def _missing_editions(self, movie_id: int, wanted: list[dict]) -> list[dict]:
+        """Ausgaben aus einer Sicherung, die es beim Film noch nicht gibt.
+
+        Jede vorhandene Ausgabe deckt genau eine aus der Sicherung ab: zuerst die identische, dann eine mit gleicher
+        Quelle, Bestellnummer und Staffel (z. B. inzwischen um Ton ergänzt). So bleiben Mehrfachkäufe erhalten und
+        erneutes Einspielen erzeugt keine Dubletten."""
+        def loose(e):
+            return e.get("source") or "other", e.get("order_id") or "", str(e.get("season") or "")
+
+        def exact(e):
+            return (*loose(e), int(bool(e.get("steelbook"))),
+                    *(e.get(k) or "" for k in ("kind", "cut", "video", "hdr", "audio", "ean", "note", "store_id")))
+
         with self.conn() as c:
-            return c.execute(
-                "SELECT 1 FROM editions WHERE movie_id=? AND source=? AND COALESCE(order_id,'')=COALESCE(?, '')",
-                (movie_id, e.get("source"), e.get("order_id"))).fetchone() is not None
+            have = [dict(r) for r in c.execute("SELECT * FROM editions WHERE movie_id=?", (movie_id,))]
+        for key in (exact, loose):
+            rest = []
+            for e in wanted:
+                hit = next((h for h in have if key(h) == key(e)), None)
+                if hit:
+                    have.remove(hit)
+                else:
+                    rest.append(e)
+            wanted = rest
+        return wanted
 
 
 def _reihe(row) -> dict:

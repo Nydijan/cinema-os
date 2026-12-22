@@ -18,7 +18,7 @@
     <div class="info">
       <div class="eyebrow">{{ 'Eigenes Universum' if r.kind == 'eigen' else 'Filmreihe' }}</div>
       <h1>{{ r.name }}</h1>
-      <p class="reihe-count">{% if r.kind == 'tmdb' and r.parts %}<b>{{ owned }}</b> von {{ r.parts|length }} in deiner Sammlung{% if owned < r.parts|length %} · {{ r.parts|length - owned }} fehlen{% endif %}{% else %}<b>{{ owned }}</b> {{ 'Titel' }}{% endif %}</p>
+      <p class="reihe-count">{% if r.kind == 'tmdb' and r.parts %}<b>{{ owned }}</b> von {{ r.parts|length }} in deiner Sammlung{% if fehlt %} · {{ fehlt }} {{ 'fehlt' if fehlt == 1 else 'fehlen' }}{% endif %}{% if angekuendigt %} · {{ angekuendigt }} angekündigt{% endif %}{% else %}<b>{{ members|length }}</b> Titel{% endif %}</p>
       {% if r.overview %}<p class="ov">{{ r.overview }}</p>{% endif %}
       {% if fehler == 'gross' %}<p class="notice">Das Bild ist zu groß (höchstens 10 MB).</p>
       {% elif fehler == 'format' %}<p class="notice">Das Bild muss ein JPG, PNG oder WebP sein.</p>{% endif %}

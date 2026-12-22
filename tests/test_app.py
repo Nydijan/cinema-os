@@ -202,3 +202,30 @@ def test_home_poster_swaps_hero(client):
     part = client.get(f"/kopf/{b}", headers={"HX-Request": "true"}).text
     assert 'id="hero"' in part and "Film B" in part and "Zweiter Film" in part and "<html" not in part
     assert client.get("/kopf/9999").status_code == 404
+
+
+def test_restore_into_empty_app_keeps_everything(client, tmp_path):
+    from app.db import Database
+    src, dst = client.main.db, Database(tmp_path / "neu" / "neu.db")
+    mid = src.add_movie({"title": "Avatar", "tmdb_id": 19995})
+    for e in ({"source": "bluray", "note": "Standard"}, {"source": "bluray", "steelbook": True},
+              {"source": "bluray", "note": "3D"}, {"source": "bluray", "note": "3D"},
+              {"source": "dvd", "season": "1"}, {"source": "dvd", "season": "2"}):
+        src.add_edition(mid, e)
+    src.toggle_watched(mid)
+    src.set_omdb(mid, "tt0499549", {"imdb": "7.9"})
+    with src.conn() as c:
+        c.execute("UPDATE movies SET added_at='2020-01-01T00:00:00+00:00'")
+        c.execute("UPDATE editions SET created_at='2020-01-02T00:00:00+00:00'")
+    data = json.loads(json.dumps(src.export()))
+    assert dst.import_data(data) == 1
+    drop = ("id", "movie_id", "updated_at")
+    strip = lambda rows: sorted(json.dumps({k: v for k, v in r.items() if k not in drop}, sort_keys=True) for r in rows)
+    out = dst.export()
+    assert strip(out["editions"]) == strip(data["editions"]) and strip(out["movies"]) == strip(data["movies"])
+    # inzwischen ergänzte Angaben: erneutes Einspielen legt nichts doppelt an und überschreibt nichts
+    first = dst.export()["editions"][0]["id"]
+    dst.update_edition(first, {"audio": "Dolby Atmos"})
+    assert dst.import_data(data) == 0
+    eds = dst.export()["editions"]
+    assert len(eds) == 6 and eds[0]["audio"] == "Dolby Atmos"
