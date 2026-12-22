@@ -269,3 +269,24 @@ def test_box_in_import_queue(client, tmp_path):
     assert "Box übernehmen" in page.text
     r = client.post(f"/import/{q[0]['id']}/box", data={"kind": "kauf"}, follow_redirects=False)
     assert r.headers["location"].endswith("/aufteilen")
+
+
+def test_amazon_video_new_format(client):
+    from app.receipts import parse_message
+    _, [item] = parse_message((FIX / "amazon_video_film.eml").read_bytes())
+    assert (item["title"], item["order_id"], item["price"], item["purchase_date"], item["store_id"], item["kind"]) == (
+        "Everest", "D01-0000000-0000001", 2.99, "2026-12-23", "B000000001", "offen")
+
+
+def test_amazon_episodes_fill_existing_season(client):
+    import asyncio
+    from app import main
+    movie = main.db.add_movie({"tmdb_id": 76479, "media": "tv", "title": "The Boys", "year": 2019})
+    main.db.add_edition(movie, {"source": "amazon", "kind": "kauf", "season": "4"})
+    for n in (1, 2):
+        asyncio.run(main.importer.ingest((FIX / f"amazon_video_folge{n}.eml").read_bytes()))
+    for imp in main.db.list_imports("pending"):
+        asyncio.run(main.importer.accept(imp["id"], kind="kauf"))
+    [edition] = main.db.get_movie(movie)["editions"]
+    assert (edition["price"], edition["purchase_date"], edition["order_id"]) == (5.98, "2026-12-23", edition["order_id"])
+    assert edition["order_id"].startswith("D01-0000000-000001")

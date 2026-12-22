@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.3
+
+- Mail-Import: Das neue Format der Prime-Video-Bestellmails wird erkannt. Schon gelesene Mails ohne Treffer werden einmal neu gelesen.
+- Ein Prime-Beleg ergänzt Preis und Kaufdatum bei einer schon erfassten Version, statt sie zu doppeln. Einzelfolgen zählen zur Staffel.
+
 ## 1.0.2
 
 - Serien: Das Feld „Staffel“ wird beim Bearbeiten und beim Hinzufügen einer Version jetzt gespeichert.

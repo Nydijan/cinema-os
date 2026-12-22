@@ -194,6 +194,11 @@ class Database(profiles.ProfileStore, wishes.WishStore):
                     c.execute("INSERT OR IGNORE INTO tags (profile_id, name, color, on_home, position) "
                               "SELECT MIN(id),?,?,?,? FROM profiles", (name, color, home, i))
                 c.execute("INSERT INTO meta VALUES ('tags_seeded', '1')")
+            if not c.execute("SELECT value FROM meta WHERE key='mails_neu_lesen_103'").fetchone():
+                # Belege ohne erkannte Position noch einmal lesen (neues Prime-Format)
+                c.execute("DELETE FROM seen_messages WHERE message_id NOT IN "
+                          "(SELECT message_id FROM imports WHERE message_id IS NOT NULL)")
+                c.execute("INSERT INTO meta VALUES ('mails_neu_lesen_103', '1')")
             cols = {r["name"] for r in c.execute("PRAGMA table_info(editions)")}
             if "ean" not in cols:
                 c.execute("ALTER TABLE editions ADD COLUMN ean TEXT")

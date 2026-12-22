@@ -17,6 +17,7 @@ from .tmdb import TMDBError, clean_title, cut_in_title, is_box, poster_url, seas
 log = logging.getLogger("cinema_os.import")
 
 SENDERS = ["primevideo.com", "apple.com", "bestellbestaetigung@amazon.de", "auto-confirm@amazon.de"]          # IMAP-Suche nach Absender (Teilstring)
+EPISODE = re.compile(r"\b(?:Ep\.|Episode|Folge)\s*\d", re.I)     # Kauf einer einzelnen Folge
 AUTO_ACCEPT = 0.9                                 # ab dieser Sicherheit ohne Rückfrage übernehmen
 
 
@@ -169,12 +170,19 @@ class Importer:
                                   note="War schon in der Sammlung")
             self.on_change()
             return movie_id
+        season = season_in_title(imp["raw_title"]) if data.get("media") == "tv" else None
+        episode = bool(season and EPISODE.search(imp["raw_title"]))
+        if imp["provider"] == "amazon" and not disc and self._fill_edition(movie_id, imp, kind, season, episode):
+            self.db.update_import(import_id, status="imported", movie_id=movie_id, kind=kind, tmdb_id=tmdb_id,
+                                  note="Zur vorhandenen Version ergänzt")
+            self.on_change()
+            return movie_id
         self.db.add_edition(movie_id, {
             "source": disc["source"] if disc else imp["provider"], "kind": kind,
             "video": disc["video"] if disc else None, "steelbook": disc["steelbook"] if disc else False, "price": imp["price"], "purchase_date": imp["purchase_date"],
             "order_id": imp["order_id"], "store_id": imp["store_id"], "cut": cut_in_title(imp["raw_title"]),
-            "season": season_in_title(imp["raw_title"]) if data.get("media") == "tv" else None,
-            "note": imp["raw_title"] if normalize(imp["raw_title"]) != normalize(data["title"]) else None,
+            "season": season,
+            "note": imp["raw_title"] if not episode and normalize(imp["raw_title"]) != normalize(data["title"]) else None,
         })
         self.db.update_import(import_id, status="imported", movie_id=movie_id, kind=kind, tmdb_id=tmdb_id)
         self.on_change()
@@ -184,6 +192,23 @@ class Importer:
             label = "Neue Serie" if data.get("media") == "tv" else "Neuer Film"
             self.notify(f"{label} in Cinema OS", f"{data['title']} · {src}")
         return movie_id
+
+    def _fill_edition(self, movie_id: int, imp: dict, kind: str, season: str | None, episode: bool) -> bool:
+        """Prime-Beleg zu einer schon erfassten Version (z. B. aus einem Screenshot) ergänzen statt doppeln.
+        Einzelfolgen sammeln sich in der Staffel, ihre Preise werden addiert."""
+        movie = self.db.get_movie(movie_id)
+        if movie.get("media") == "tv" and not season:       # Specials ohne Staffel nicht zusammenwerfen
+            return False
+        for e in movie["editions"]:
+            if (e["source"], e["kind"], e["season"]) != ("amazon", kind, season) or (e["order_id"] and not episode):
+                continue
+            price = e["price"]
+            if imp["price"] is not None and (episode or price is None):
+                price = round((price or 0) + imp["price"], 2) if episode else imp["price"]
+            self.db.update_edition(e["id"], {"price": price, "purchase_date": e["purchase_date"] or imp["purchase_date"],
+                                             "order_id": e["order_id"] or imp["order_id"]})
+            return True
+        return False
 
     async def add_list(self, titles: list[str], source: str = "bluray") -> dict:
         """Titelliste (z. B. vom Regalfoto) als Disc-Käufe in die Prüfliste bzw. direkt in die Sammlung."""

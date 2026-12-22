@@ -144,6 +144,47 @@ def parse_amazon_video(msg: EmailMessage) -> list[dict]:
     } for i, ti in enumerate(titles)]
 
 
+MONATE = ("januar", "februar", "märz", "april", "mai", "juni", "juli", "august", "september", "oktober",
+          "november", "dezember")
+ORDER_SUBJECT = "Ihre Amazon.de Bestellung von "
+
+
+def _order_date(t: str) -> str | None:
+    """'Aufgegeben am Mittwoch, 23. Dezember 2026' – das Datum der Mail selbst ist UTC und kann einen Tag früher sein."""
+    m = re.search(r"Aufgegeben am \w{1,12}, (\d{1,2})\. (\w{3,9}) (\d{4})", t)
+    if not m or m.group(2).lower() not in MONATE:
+        return None
+    return f"{m.group(3)}-{MONATE.index(m.group(2).lower()) + 1:02d}-{int(m.group(1)):02d}"
+
+
+def parse_amazon_video_order(msg: EmailMessage) -> list[dict]:
+    """Neueres Belegformat: 'Bestellnr.: D01-…', je Titel eine Zeile vor 'Verkauft von:'."""
+    t = _body(msg, "plain")
+    order = re.search(r"Bestellnr\.?:\s*(D\d{2}-\d{7}-\d{7})", t)
+    if not order:
+        return []
+    lines = [l.strip() for l in t.splitlines() if l.strip()]
+    rows, asin = [], None
+    for i, line in enumerate(lines):
+        m = re.search(r"/dp/([A-Z0-9]{10})/ref=TE_DP", line)
+        if m:
+            asin = m.group(1)
+        elif line.startswith("Verkauft von:") and i:
+            rows.append((lines[i - 1], asin))
+            asin = None
+    total = re.search(r"Gesamtsumme:\s*EUR\s*([\d.,]+)", t)
+    subject = re.sub(r"\s+", " ", str(msg["subject"] or "")).strip()
+    if len(rows) == 1 and subject.startswith(ORDER_SUBJECT):       # bei Folgen steht die Serie nur im Betreff
+        rows = [(subject[len(ORDER_SUBJECT):].rstrip("."), rows[0][1])]
+    return [{
+        "provider": "amazon", "order_id": order.group(1), "purchase_date": _order_date(t) or mail_date(msg),
+        "title": _title(ti), "raw_title": _title(ti), "kind": "offen",
+        "media": "tv" if re.search(r"Staffel|Season|Folge", ti, re.I) else "movie",
+        "price": money(total.group(1)) if total and len(rows) == 1 else None,
+        "store_id": a, "artwork": None, "genre_store": None,
+    } for ti, a in rows]
+
+
 # ---------------- Amazon physisch (Discs) ----------------
 FORMATS = [  # (Muster im Artikelnamen, Quelle, Bild)
     (r"4K\s*Ultra\s*HD|4K\s*UHD|\bUHD\b|4K\b", "uhd", "4K"),
@@ -257,7 +298,7 @@ def parse_message(raw: bytes) -> tuple[str | None, list[dict]]:
         if kind == "apple":
             return mid, parse_apple(msg)
         if kind == "amazon_video":
-            return mid, parse_amazon_video(msg)
+            return mid, parse_amazon_video(msg) or parse_amazon_video_order(msg)
         if kind == "amazon_order":
             return mid, parse_amazon_order(msg)
     except (AttributeError, IndexError, LookupError, UnicodeError, ValueError):
