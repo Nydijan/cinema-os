@@ -155,3 +155,18 @@ def test_home_three_columns_and_sidebar(client):
     coll = client.get("/sammlung", params={"kategorie": tags["Weihnachten"]["id"]}).text
     nav = coll.split('class="nav-tags"')[1].split("</div>")[0]
     assert f'kategorie={tags["Weihnachten"]["id"]}" style' in nav and 'class="on"' in nav
+
+
+def test_season_field_is_saved(client):
+    db = client.main.db
+    mid = db.add_movie({"title": "Bad Banks", "media": "tv"})
+    eid = db.add_edition(mid, {"source": "amazon", "note": "Staffel 1"})
+    base = {"source": "amazon", "kind": "kauf", "note": "Staffel 1"}
+    client.post(f"/film/{mid}/ausgabe/{eid}", data={**base, "season": " 1 "})
+    assert db.get_movie(mid)["editions"][0]["season"] == "1"
+    client.post(f"/film/{mid}/ausgabe/{eid}", data=base)              # Feld nicht mitgeschickt: bleibt
+    assert db.get_movie(mid)["editions"][0]["season"] == "1"
+    client.post(f"/film/{mid}/ausgabe/{eid}", data={**base, "season": ""})   # geleert
+    assert db.get_movie(mid)["editions"][0]["season"] is None
+    client.post(f"/film/{mid}/ausgabe", data={"source": "dvd", "season": "2", "trotzdem": "1"})
+    assert db.get_movie(mid)["editions"][-1]["season"] == "2"

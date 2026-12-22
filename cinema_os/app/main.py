@@ -420,15 +420,16 @@ async def add_edition(request: Request, movie_id: int, source: str = Form(...), 
                       price: str = Form(""), purchase_date: str = Form(""), video: str = Form(""),
                       hdr: str = Form(""), audio: str = Form(""), cut: str = Form(""),
                       steelbook: str = Form(""), deep_link: str = Form(""), note: str = Form(""),
-                      trotzdem: str = Form("")):
+                      trotzdem: str = Form(""), season: str = Form("")):
+    season = season.strip()[:20]
     if not trotzdem and (twin := db.twin(movie_id, {"source": source, "kind": kind, "video": video, "cut": cut,
-                                                    "steelbook": int(bool(steelbook))})):
+                                                    "steelbook": int(bool(steelbook)), "season": season or None})):
         return await ask_twice(request, movie_id, twin)
     if db.get_movie(movie_id):
         db.add_edition(movie_id, dict(source=source if source in SOURCES else "other",
                                       kind=kind if kind in KINDS else "kauf", price=_price(price), purchase_date=purchase_date,
                                       video=video, hdr=hdr, audio=audio, cut=cut, steelbook=bool(steelbook),
-                                      deep_link=player.normalize_link(deep_link), note=note))
+                                      deep_link=player.normalize_link(deep_link), note=note, season=season))
         changed()
     return go(request, f"/film/{movie_id}")
 
@@ -438,10 +439,12 @@ async def update_edition(request: Request, movie_id: int, edition_id: int, sourc
                          kind: str = Form("kauf"), price: str = Form(""), purchase_date: str = Form(""),
                          video: str = Form(""), hdr: str = Form(""), audio: str = Form(""), cut: str = Form(""),
                          steelbook: str = Form(""), deep_link: str = Form(""), note: str = Form("")):
+    season = (await request.form()).get("season")     # None = Feld nicht im Formular (Filme)
     movie = db.get_movie(movie_id)
     if movie and any(e["id"] == edition_id for e in movie["editions"]):
+        extra = {"season": season.strip()[:20]} if season is not None and movie["media"] == "tv" else {}
         db.update_edition(edition_id, dict(
-            source=source if source in SOURCES else "other", kind=kind if kind in KINDS else "kauf",
+            **extra, source=source if source in SOURCES else "other", kind=kind if kind in KINDS else "kauf",
             price=_price(price), purchase_date=purchase_date, video=video, hdr=hdr, audio=audio, cut=cut,
             steelbook=bool(steelbook), deep_link=player.normalize_link(deep_link), note=note))
         changed()

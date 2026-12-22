@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2
+
+- Serien: Das Feld „Staffel“ wird beim Bearbeiten und beim Hinzufügen einer Version jetzt gespeichert.
+
 ## 1.0.1
 
 - Cinema Mode: Lampen einzeln per Auswahlliste mit „+ Lampe hinzufügen“ statt einer langen Liste zum Ankreuzen.
