@@ -1,0 +1,2 @@
+{# Kurzliste vorhandener Käufe: editions #}
+{% for e in editions %}<span class="badge {{ e.source }}">{{ SOURCES.get(e.source, e.source) }}{% if e.video %} {{ e.video }}{% endif %}{% if e.season %} · Staffel {{ e.season }}{% endif %}{% if e.cut %} · {{ e.cut }}{% endif %}{% if e.steelbook %} · Steelbook{% endif %}{% if e.kind == 'leihe' %} · geliehen{% endif %}</span> {% endfor %}

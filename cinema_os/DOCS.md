@@ -38,6 +38,12 @@ Profile trennen den Geschmack, sie sind kein Zugriffsschutz: Wer freigeschaltet 
 
 Cinema OS schätzt aus deinen Sternen und Kategorien, wie dir ein Titel gefällt, über Genre, Regie, Besetzung, Reihe und TMDB-Schlagwörter. Alles läuft lokal. „Nicht für mich“ und in den letzten 90 Tagen gesehene Titel bleiben außen vor. Mit wenigen Bewertungen zählt vor allem die TMDB-Wertung.
 
+## Sammlungscheck und Wunschliste
+
+Der Sammlungscheck (über **Reihen** oder **Wunschliste**) vergleicht deine Filmreihen mit TMDB. Es zählen nur Teile mit gesichertem Erscheinungsdatum, Leihen gelten nicht als Besitz. Eigene Universen haben keine Soll-Liste und deshalb keine Quote.
+
+Wünsche gelten für alle Profile. Preise vergleicht Cinema OS nicht, die Wunschliste verlinkt dafür zu JustWatch und Amazon.
+
 ## Datensicherung
 
 Die Datenbank liegt in `/data` und ist in jedem Home-Assistant-Backup enthalten. Unter **Setup** gibt es zusätzlich einen Export als JSON-Datei, der sich wieder einspielen lässt.

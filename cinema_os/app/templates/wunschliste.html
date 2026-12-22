@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Wunschliste · Cinema OS{% endblock %}
+{% block content %}
+<div class="wrap">
+  <div class="head-row"><h1>Wunschliste</h1><a class="btn sm ghost" href="{{ base }}/check">Sammlungscheck →</a></div>
+  {% if meldung %}<div class="notice">{{ meldung }}</div>{% endif %}
+  <p class="muted">Ein passender Kauf hakt den Wunsch von selbst ab. Wünsche zählen nicht zur Sammlung.</p>
+  {% if offen %}<div class="wuensche">
+    {% for w in offen %}
+    <div class="wunsch">
+      {% if w.poster_path %}<img loading="lazy" src="{{ poster(w.poster_path, 'w154') }}" alt="">{% else %}<span class="ph"></span>{% endif %}
+      <div>
+        <b>{% if w.movie_id %}<a href="{{ base }}/film/{{ w.movie_id }}">{{ w.title }}</a>{% else %}{{ w.title }}{% endif %}</b>
+        <span class="muted small">{{ w.year or '' }}{% if w.media == 'tv' %} · Serie{% endif %}{% if w.person and profile|length > 1 %} · <i class="pdot" style="background:{{ w.color }};margin-right:4px"></i>{{ w.person }}{% endif %}</span>
+        {% if w.editions %}<div class="tech"><span class="muted small">Vorhanden:</span> {% with editions = w.editions %}{% include "partials/ausgaben.html" %}{% endwith %}</div>{% endif %}
+        <div class="lact">
+          <form method="post" action="{{ base }}/wunschliste/{{ w.id }}"><select name="format" onchange="this.form.submit()" aria-label="Wunschformat">{% for k, v in FORMATS.items() %}<option value="{{ k }}" {{ 'selected' if k == w.format }}>{{ v }}</option>{% endfor %}</select></form>
+          <a class="chip" target="_blank" rel="noopener" href="https://www.justwatch.com/de/Suche?q={{ w.title|urlencode }}">Preise bei JustWatch</a>
+          <a class="chip" target="_blank" rel="noopener" href="https://www.amazon.de/s?k={{ (w.title ~ {'4k': ' 4K', 'uhd': ' 4K Ultra HD Blu-ray', 'disc': ' Blu-ray'}.get(w.format, ''))|urlencode }}">Amazon</a>
+          <a class="chip" href="{{ base }}/hinzufuegen?q={{ w.title|urlencode }}{% if w.year %}&jahr={{ w.year }}{% endif %}">Gekauft</a>
+          <form method="post" action="{{ base }}/wunschliste/{{ w.id }}/loeschen"><button class="chip">Entfernen</button></form>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>{% else %}<div class="empty"><h2>Noch keine Wünsche</h2><p>Das Herz findest du im Sammlungscheck, in der Suche unter „Hinzufügen“ und auf jeder Filmseite.</p></div>{% endif %}
+  {% if erledigt %}<details class="panel"><summary><h2>Erfüllt · {{ erledigt|length }}</h2></summary>
+    {% for w in erledigt %}<p style="margin:6px 0">✓ {% if w.movie_id %}<a class="link" href="{{ base }}/film/{{ w.movie_id }}">{{ w.title }}</a>{% else %}{{ w.title }}{% endif %} <span class="muted small">{% set d = (w.done_edition or '').split('|') %}{{ SOURCES.get(d[0], '') }} {{ d[1] if d|length > 1 }} · {{ w.done_at|datum }}</span></p>{% endfor %}</details>{% endif %}
+</div>
+{% endblock %}

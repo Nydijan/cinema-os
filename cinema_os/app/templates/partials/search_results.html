@@ -10,6 +10,7 @@
       {% if r.owned_id %}
         <span class="badge k4">Schon in der Sammlung</span>
         <a class="btn sm" href="{{ base }}/film/{{ r.owned_id }}">Öffnen</a>
+        <div class="tech" style="margin-top:8px">{% with editions = r.editions or [] %}{% include "partials/ausgaben.html" %}{% endwith %}</div>
       {% endif %}
       <form method="post" action="{{ base }}/hinzufuegen" style="{{ 'margin-top:10px' if r.owned_id }}">
         <input type="hidden" name="tmdb_id" value="{{ r.tmdb_id }}">
@@ -23,6 +24,7 @@
         <input name="price" placeholder="Preis" inputmode="decimal">
         <button class="btn sm gold">{{ 'Version hinzufügen' if r.owned_id else 'Hinzufügen' }}</button>
       </form>
+      <div style="margin-top:8px">{% with w = {'tmdb_id': r.tmdb_id, 'media': r.media, 'title': r.title, 'year': r.year, 'poster_path': '/' ~ r.poster.rsplit('/', 1)[1] if r.poster else ''}, format = '4k' if r.owned_id else 'egal', text = 'In 4K wünschen' if r.owned_id else 'Wunschliste' %}{% include "partials/wunsch_knopf.html" %}{% endwith %}</div>
     </div>
   </div>
   {% endfor %}

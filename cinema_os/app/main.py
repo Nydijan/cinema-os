@@ -20,6 +20,7 @@ from .db import DIGITAL, KINDS, SOURCES, Database
 from .receipts import MAX_MAIL_BYTES
 from . import ha, omdb, player, scan, vorschlag
 from .profiles import SICHT
+from .wishes import FORMATS, released
 from .importer import Importer, ha_notifier
 from .mailboxes import MailboxError, MailboxStore
 from .mqtt import Publisher
@@ -44,6 +45,7 @@ def full_stats() -> dict:
 
 
 def changed():
+    db.settle_wishes()
     mqtt.publish(full_stats())
     try:                                    # neue Filme können zu einer Reihe gehören
         asyncio.get_running_loop().create_task(sync_reihen())
@@ -76,7 +78,7 @@ async def sync_reihen() -> None:
             for cid, name in db.collection_ids():
                 rid = db.ensure_tmdb_reihe(cid, name)
                 r = db.reihe(rid)
-                if r.get("fetched_at"):
+                if r.get("fetched_at") and all("date" in p for p in r["parts"]):    # vor 0.9 ohne genaues Datum
                     age = datetime.now(timezone.utc) - datetime.fromisoformat(r["fetched_at"])
                     if age.total_seconds() < REIHE_FRESH:
                         continue
@@ -197,6 +199,7 @@ templates.env.globals["is_box"] = _is_box
 templates.env.globals["best_edition"] = player.best_edition
 templates.env.globals["playable"] = player.playable
 templates.env.filters["sterne"] = lambda n: f"{n / 2:.1f}".replace(".0", "").replace(".", ",")
+templates.env.globals.update(FORMATS=FORMATS, erschienen=released)
 templates.env.globals["heute"] = lambda: __import__("datetime").datetime.now(
     __import__("datetime").timezone.utc).date().isoformat()
 templates.env.filters["fromjson"] = lambda s: json.loads(s) if s else None
@@ -221,6 +224,7 @@ def base(request: Request) -> str:
 def render(request: Request, name: str, **ctx):
     return templates.TemplateResponse(request, name, {"base": base(request), "tmdb_on": bool(tmdb),
                                                       "pending_imports": db.import_counts().get("pending", 0),
+                                                      "wunsch_ids": db.wish_ids(),
                                                       "nav_tags": db.tags(), **view_ctx(request), **ctx})
 
 
@@ -358,6 +362,7 @@ async def add_page(request: Request, q: str = "", jahr: str = ""):
             results = await tmdb.search(q, int(jahr) if jahr.isdigit() else None, tv=True)
             for r in results:
                 r["owned_id"] = db.find_by_tmdb(r["tmdb_id"], r["media"])
+                r["editions"] = db.get_movie(r["owned_id"])["editions"] if r["owned_id"] else []
         except TMDBError as e:
             error = str(e)
     ctx = dict(q=q, jahr=jahr, results=results, error=error, page="add")
@@ -366,12 +371,25 @@ async def add_page(request: Request, q: str = "", jahr: str = ""):
     return render(request, "add.html", **ctx)
 
 
+async def ask_twice(request: Request, movie_id: int, twin: dict):
+    """Gleiche Fassung schon da: nachfragen statt still ein zweites Exemplar anlegen."""
+    form = await request.form()
+    fields = [(k, v) for k, v in form.multi_items() if isinstance(v, str) and k != "trotzdem"]
+    return render(request, "doppelt.html", m=db.get_movie(movie_id), twin=twin, fields=fields, ziel=request.url.path,
+                  page="add")
+
+
 @app.post("/hinzufuegen")
 async def add_movie(request: Request, tmdb_id: str = Form(""), media: str = Form("movie"), title: str = Form(""),
                     year: str = Form(""), source: str = Form("apple"), kind: str = Form("kauf"),
                     price: str = Form(""), purchase_date: str = Form(""), video: str = Form(""),
-                    season: str = Form("")):
+                    season: str = Form(""), trotzdem: str = Form("")):
     tmdb_id, media = pick(tmdb_id, media)
+    if not trotzdem:
+        known = db.find_by_tmdb(tmdb_id, media) if tmdb_id else db.find_by_title({"title": title.strip(), "year": year if year.isdigit() else 0})
+        neu = {"source": source, "kind": kind, "video": video, "season": season.strip() if media == "tv" else None}
+        if twin := db.twin(known, neu):
+            return await ask_twice(request, known, twin)
     if tmdb_id and tmdb:
         try:
             data = await tmdb.details(tmdb_id, media)
@@ -397,7 +415,11 @@ async def add_movie(request: Request, tmdb_id: str = Form(""), media: str = Form
 async def add_edition(request: Request, movie_id: int, source: str = Form(...), kind: str = Form("kauf"),
                       price: str = Form(""), purchase_date: str = Form(""), video: str = Form(""),
                       hdr: str = Form(""), audio: str = Form(""), cut: str = Form(""),
-                      steelbook: str = Form(""), deep_link: str = Form(""), note: str = Form("")):
+                      steelbook: str = Form(""), deep_link: str = Form(""), note: str = Form(""),
+                      trotzdem: str = Form("")):
+    if not trotzdem and (twin := db.twin(movie_id, {"source": source, "kind": kind, "video": video, "cut": cut,
+                                                    "steelbook": int(bool(steelbook))})):
+        return await ask_twice(request, movie_id, twin)
     if db.get_movie(movie_id):
         db.add_edition(movie_id, dict(source=source if source in SOURCES else "other",
                                       kind=kind if kind in KINDS else "kauf", price=_price(price), purchase_date=purchase_date,
@@ -474,6 +496,52 @@ async def not_for_me(request: Request, movie_id: int, profil: int = Form(...)):
     if request.headers.get("HX-Request"):
         return render(request, "partials/bewertung.html", m=db.get_movie(movie_id))
     return go(request, f"/film/{movie_id}")
+
+
+# ---------------- Sammlungscheck und Wunschliste ----------------
+@app.get("/check", response_class=HTMLResponse)
+async def check_page(request: Request):
+    return render(request, "check.html", page="check", c=db.check(), doppelt=db.duplicates(), upgrades=db.upgrades(),
+                  aus=db.dismissed())
+
+
+@app.post("/check/ausblenden", response_class=HTMLResponse)
+async def dismiss(request: Request, art: str = Form(...), ref: int = Form(...), titel: str = Form(""), zurueck: str = Form("")):
+    db.dismiss(art, ref, titel, undo=bool(zurueck))
+    if request.headers.get("HX-Request"):
+        return HTMLResponse("")
+    return go(request, "/check")
+
+
+@app.get("/wunschliste", response_class=HTMLResponse)
+async def wish_page(request: Request, meldung: str = ""):
+    return render(request, "wunschliste.html", page="wish", offen=db.wishes(), erledigt=db.wishes(done=True), meldung=meldung)
+
+
+@app.post("/wunschliste", response_class=HTMLResponse)
+async def add_wish(request: Request, tmdb_id: int = Form(...), media: str = Form("movie"), titel: str = Form(""),
+                   jahr: str = Form(""), poster: str = Form(""), format: str = Form("egal")):
+    data = {"tmdb_id": tmdb_id, "media": media, "title": titel.strip()[:200] or f"TMDB {tmdb_id}",
+            "year": int(jahr) if jahr.isdigit() else None,
+            "poster_path": poster if poster.startswith("/") and len(poster) < 100 else None}
+    status = db.add_wish(data, format)
+    if request.headers.get("HX-Request"):
+        if status == "vorhanden":
+            return HTMLResponse('<span class="muted small">hast du schon</span>')
+        return HTMLResponse(f'<a class="chip on" href="{escape(base(request))}/wunschliste">♥ Auf der Wunschliste</a>')
+    return go(request, "/wunschliste" + ("?meldung=Diese Fassung hast du schon." if status == "vorhanden" else ""))
+
+
+@app.post("/wunschliste/{wish_id}")
+async def update_wish(request: Request, wish_id: int, format: str = Form(...)):
+    ok = db.set_wish_format(wish_id, format)
+    return go(request, "/wunschliste" + ("" if ok else "?meldung=Diese Fassung hast du schon."))
+
+
+@app.post("/wunschliste/{wish_id}/loeschen")
+async def delete_wish(request: Request, wish_id: int):
+    db.delete_wish(wish_id)
+    return go(request, "/wunschliste")
 
 
 # ---------------- Was schauen wir heute? ----------------
@@ -742,6 +810,9 @@ async def scan_result(request: Request, ean: str = "", q: str = ""):
     if query and tmdb:
         try:
             results = (await tmdb.search(query, tv=bool(fmt.get("media") == "tv" or _is_tv(raw))))[:6]
+            for r in results:
+                owned = db.find_by_tmdb(r["tmdb_id"], r.get("media") or "movie")
+                r["editions"] = db.get_movie(owned)["editions"] if owned else []
         except TMDBError as e:
             error = str(e)
     return render(request, "partials/scan_result.html", ean=code, product=product, raw=raw, fmt=fmt, q=query,
@@ -750,7 +821,7 @@ async def scan_result(request: Request, ean: str = "", q: str = ""):
 
 @app.post("/scannen/speichern", response_class=HTMLResponse)
 async def scan_save(request: Request, ean: str = Form(...), tmdb_id: str = Form(""), source: str = Form("bluray"),
-                    raw: str = Form(""), steelbook: str = Form(""), box: str = Form("")):
+                    raw: str = Form(""), steelbook: str = Form(""), box: str = Form(""), trotzdem: str = Form("")):
     code = scan.valid_ean(ean)
     if not code:
         return toast("Ungültiger Barcode.", False)
@@ -768,6 +839,12 @@ async def scan_save(request: Request, ean: str = Form(...), tmdb_id: str = Form(
     tmdb_id, media = pick(tmdb_id)
     if not tmdb_id or not tmdb:
         return toast("Bitte einen Film auswählen.", False)
+    if not trotzdem:
+        known = db.find_by_tmdb(tmdb_id, media)
+        twin = db.twin(known, edition) if media == "movie" else None      # Staffeln lassen sich am Barcode nicht prüfen
+        if twin:
+            fields = {"ean": code, "tmdb_id": f"{media}:{tmdb_id}", "source": source, "raw": raw, "steelbook": steelbook}
+            return render(request, "partials/scan_doppelt.html", m=db.get_movie(known), twin=twin, fields=fields.items())
     try:
         data = await tmdb.details(tmdb_id, media)
     except TMDBError as e:
@@ -1080,7 +1157,7 @@ async def reihe_page(request: Request, reihe_id: int, fehler: str = ""):
         slots = [{"part": None, "movie": m} for m in members]
     owned = sum(1 for x in slots if x["movie"] and x["movie"]["besitz"])
     offen = [x["part"] for x in slots if x["part"] and not (x["movie"] and x["movie"]["besitz"])]
-    fehlt = sum(1 for p in offen if p["released"])
+    fehlt = sum(1 for p in offen if released(p))
     backdrop = r.get("backdrop_path") or next((m["backdrop_path"] for m in members if m.get("backdrop_path")), None)
     auto = [x for x in db.reihen() if x["kind"] == "tmdb"] if r["kind"] == "eigen" else []
     return render(request, "reihe.html", r=r, slots=slots, owned=owned, fehlt=fehlt,

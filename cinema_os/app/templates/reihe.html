@@ -33,10 +33,11 @@
       {% else %}{% set p = x.part %}
       <div class="poster missing">
         <div class="img">{% if p.poster_path %}<img loading="lazy" src="{{ poster(p.poster_path, 'w342') }}" alt="{{ p.title }}">{% else %}<div class="noimg">{{ p.title }}</div>{% endif %}</div>
-        <div class="corner"><span class="badge">{{ 'fehlt' if p.released else 'angekündigt' }}</span></div>
+        <div class="corner">{% set da = erschienen(p) %}<span class="badge">{{ 'fehlt' if da else 'ohne Termin' if da is none else 'angekündigt' }}</span></div>
         <div class="t" title="{{ p.title }}">{{ p.title }}</div>
         <div class="s">{% if p.year %}<span class="muted small">{{ p.year }}</span>{% endif %}
-          {% if p.released %}<a class="addlink" href="{{ base }}/hinzufuegen?q={{ p.title|urlencode }}{% if p.year %}&jahr={{ p.year }}{% endif %}">+ Hinzufügen</a>{% endif %}</div>
+          {% if da %}<a class="addlink" href="{{ base }}/hinzufuegen?q={{ p.title|urlencode }}{% if p.year %}&jahr={{ p.year }}{% endif %}">+ Hinzufügen</a>{% endif %}</div>
+        {% with w = p %}{% include "partials/wunsch_knopf.html" %}{% endwith %}
       </div>
       {% endif %}
     {% endfor %}

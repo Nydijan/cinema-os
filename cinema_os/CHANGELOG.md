@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0
+
+- Sammlungscheck: Filmreihen, denen nur ein Teil fehlt, weitere Lücken, angekündigte Teile und Lieblinge in DVD-Qualität. „Kein Interesse“ und „Reihe ausblenden“ räumen auf, alles lässt sich zurückholen.
+- Wunschliste mit Wunschformat. Ein passender Kauf hakt den Wunsch von selbst ab, ein HD-Kauf erfüllt keinen 4K-Wunsch.
+- Dublettenwarnung beim Hinzufügen und Scannen, wenn dieselbe Fassung schon da ist. Ein zweites Exemplar bleibt möglich. Der Sammlungscheck zeigt vorhandene Dubletten.
+- Die Suche zeigt, welche Ausgaben du schon hast.
+- Sicherung (JSON-Export) enthält Wünsche und Ausgeblendetes.
+
 ## 0.8.1
 
 - Vorschläge: Schätzung an echten Bewertungen nachjustiert, sehr ähnliche Titel zählen stärker. „Zum Nachdenken“ und „Heist“ kennen mehr Schlagwörter.

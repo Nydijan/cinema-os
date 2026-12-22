@@ -1,0 +1,7 @@
+{# w: tmdb_id, media, title, year, poster_path; format optional #}
+{% if (w.tmdb_id, w.media or 'movie') in wunsch_ids %}<a class="chip on" href="{{ base }}/wunschliste">♥ Auf der Wunschliste</a>
+{% else %}<form class="wf" hx-post="{{ base }}/wunschliste" hx-swap="outerHTML" method="post" action="{{ base }}/wunschliste">
+  <input type="hidden" name="tmdb_id" value="{{ w.tmdb_id }}"><input type="hidden" name="media" value="{{ w.media or 'movie' }}">
+  <input type="hidden" name="titel" value="{{ w.title }}"><input type="hidden" name="jahr" value="{{ w.year or '' }}">
+  <input type="hidden" name="poster" value="{{ w.poster_path or '' }}"><input type="hidden" name="format" value="{{ format or 'egal' }}">
+  <button class="chip">♡ {{ text or 'Wunschliste' }}</button></form>{% endif %}

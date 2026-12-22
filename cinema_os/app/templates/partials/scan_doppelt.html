@@ -1,0 +1,5 @@
+<div class="notice"><b><a href="{{ base }}/film/{{ m.id }}">{{ m.title }}</a></b> hast du schon in dieser Fassung:
+  {% with editions = [twin] %}{% include "partials/ausgaben.html" %}{% endwith %}
+  <form hx-post="{{ base }}/scannen/speichern" hx-target="#result" class="actions" style="margin-bottom:0">
+    {% for k, v in fields %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <button class="btn sm" name="trotzdem" value="1">Ist ein zweites Exemplar</button></form></div>

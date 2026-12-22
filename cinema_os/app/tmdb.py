@@ -204,7 +204,8 @@ class TMDB:
         parts = [{"tmdb_id": p["id"], "title": p.get("title") or p.get("original_title"),
                   "year": int(p["release_date"][:4]) if p.get("release_date") else None,
                   "poster": poster_url(p.get("poster_path"), "w185"),
-                  "released": bool(p.get("release_date")) and p["release_date"] <= _today()}
+                  "released": bool(p.get("release_date")) and p["release_date"] <= _today(),
+                  "date": p.get("release_date") or None}
                  for p in d.get("parts", [])]
         parts.sort(key=lambda p: (p["year"] or 9999))
         by_id = {r["id"]: r for r in d.get("parts", [])}

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Schon vorhanden · Cinema OS{% endblock %}
+{% block content %}
+<div class="wrap">
+  <h1>Schon vorhanden</h1>
+  <div class="panel">
+    <p><b>{{ m.title }}</b>{% if m.year %} ({{ m.year }}){% endif %} steht in dieser Fassung bereits in der Sammlung:</p>
+    <p>{% with editions = [twin] %}{% include "partials/ausgaben.html" %}{% endwith %}{% if twin.purchase_date %}<span class="muted small">gekauft {{ twin.purchase_date|datum }}</span>{% endif %}{% if twin.note %} <span class="muted small">{{ twin.note }}</span>{% endif %}</p>
+    <form method="post" action="{{ base }}{{ ziel }}" class="actions">
+      {% for k, v in fields %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+      <a class="btn gold" href="{{ base }}/film/{{ m.id }}">Nicht hinzufügen</a>
+      <button class="btn" name="trotzdem" value="1">Ist ein zweites Exemplar</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

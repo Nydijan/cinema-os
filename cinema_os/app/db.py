@@ -6,9 +6,9 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import profiles
+from . import profiles, wishes
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS movies (
@@ -178,7 +178,7 @@ def migrate_movies_v5(path: Path) -> None:
         c.close()
 
 
-class Database(profiles.ProfileStore):
+class Database(profiles.ProfileStore, wishes.WishStore):
     def __init__(self, path: Path):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -186,7 +186,7 @@ class Database(profiles.ProfileStore):
             migrate_movies_v5(self.path)
             profiles.migrate_v6(self.path)
         with self.conn() as c:
-            c.executescript(profiles.SCHEMA + SCHEMA)
+            c.executescript(profiles.SCHEMA + SCHEMA + wishes.SCHEMA)
             self._ensure_profile(c)
             if not c.execute("SELECT value FROM meta WHERE key='tags_seeded'").fetchone():
                 for i, (name, color, home) in enumerate(DEFAULT_TAGS):
@@ -751,6 +751,7 @@ class Database(profiles.ProfileStore):
                 "app": "cinema_os",
                 "schema_version": SCHEMA_VERSION,
                 "exported_at": now(),
+                **self.export_wishes(c),
                 "movies": [{**_movie(r), "watched": int(r["id"] in seen)}        # „watched“ = erstes Profil, für ältere Versionen
                            for r in c.execute("SELECT * FROM movies ORDER BY id")],
                 "profiles": [dict(r) for r in c.execute("SELECT * FROM profiles ORDER BY id")],
@@ -802,6 +803,7 @@ class Database(profiles.ProfileStore):
                 if mt["movie_id"] in id_map and tag_map.get(mt["tag_id"]):
                     c.execute("INSERT OR IGNORE INTO movie_tags VALUES (?,?,?)",
                               (id_map[mt["movie_id"]], tag_map[mt["tag_id"]], mt.get("added_at") or now()))
+        self.import_wishes(payload, people, id_map)
         reihe_map = {}
         for r in payload.get("reihen", []):
             rid = self.add_reihe(str(r.get("name") or ""))

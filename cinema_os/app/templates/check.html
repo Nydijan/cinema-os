@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Sammlungscheck · Cinema OS{% endblock %}
+{% macro teile(x, angekuendigt=False) %}
+  <div class="luecken">
+    {% for p in x.teile %}
+    <div class="luecke">
+      {% if p.poster_path %}<img loading="lazy" src="{{ poster(p.poster_path, 'w154') }}" alt="">{% else %}<span class="ph"></span>{% endif %}
+      <div><b>{{ p.title }}</b> <span class="muted small">{% if angekuendigt and p.date %}ab {{ p.date|datum }}{% else %}{{ p.year or 'Termin unbekannt' }}{% endif %}{% if p.geliehen %} · nur geliehen{% endif %}</span>
+        <div class="lact">
+          {% with w = p %}{% include "partials/wunsch_knopf.html" %}{% endwith %}
+          {% if not angekuendigt %}<a class="chip" href="{{ base }}/hinzufuegen?q={{ p.title|urlencode }}{% if p.year %}&jahr={{ p.year }}{% endif %}">Hab ich</a>{% endif %}
+          <button class="chip" hx-post="{{ base }}/check/ausblenden" hx-vals='{{ {"art": "teil", "ref": p.tmdb_id, "titel": p.title}|tojson }}' hx-target="closest .luecke" hx-swap="outerHTML">Kein Interesse</button>
+        </div></div>
+    </div>
+    {% endfor %}
+  </div>
+{% endmacro %}
+{% macro reihen(liste, angekuendigt=False) %}
+  {% for x in liste %}
+  <div class="creihe">
+    <div class="chead"><a href="{{ base }}/reihe/{{ x.r.id }}"><b>{{ x.r.name }}</b></a>{% if not angekuendigt %}<span class="badge rb">{{ x.have }} von {{ x.soll }}</span>{% endif %}
+      <button class="chip" hx-post="{{ base }}/check/ausblenden" hx-vals='{{ {"art": "reihe", "ref": x.r.tmdb_id, "titel": x.r.name}|tojson }}' hx-target="closest .creihe" hx-swap="outerHTML">Reihe ausblenden</button></div>
+    {{ teile(x, angekuendigt) }}
+  </div>
+  {% endfor %}
+{% endmacro %}
+{% block content %}
+<div class="wrap">
+  <div class="head-row"><h1>Sammlungscheck</h1><a class="btn sm ghost" href="{{ base }}/wunschliste">Wunschliste →</a></div>
+  <p class="muted">{{ c.voll }} Filmreihen sind vollständig. Geliehene Filme zählen nicht als Besitz.</p>
+  {% if doppelt %}
+  <details class="panel" open><summary><h2>Mögliche Dubletten · {{ doppelt|length }}</h2></summary>
+    <div class="luecken">{% for d in doppelt %}
+      <div class="luecke">{% if d.poster_path %}<img loading="lazy" src="{{ poster(d.poster_path, 'w154') }}" alt="">{% else %}<span class="ph"></span>{% endif %}
+        <div><a href="{{ base }}/film/{{ d.id }}"><b>{{ d.title }}</b></a> <span class="muted small">{{ d.year or '' }}</span>
+          <div class="tech">{% with editions = d.editions %}{% include "partials/ausgaben.html" %}{% endwith %}</div>
+          <div class="lact"><a class="chip" href="{{ base }}/film/{{ d.id }}">Ansehen</a>
+            <button class="chip" hx-post="{{ base }}/check/ausblenden" hx-vals='{{ {"art": "doppelt", "ref": d.id, "titel": d.title}|tojson }}' hx-target="closest .luecke" hx-swap="outerHTML">Ist Absicht</button></div></div></div>
+    {% endfor %}</div></details>
+  {% endif %}
+  <details class="panel" open><summary><h2>Nur ein Teil fehlt · {{ c.eins|length }}</h2></summary>{{ reihen(c.eins) }}</details>
+  <details class="panel"><summary><h2>Weitere Lücken · {{ c.mehr|length }}</h2></summary>{{ reihen(c.mehr) }}</details>
+  <details class="panel"><summary><h2>Angekündigt · {{ c.angekuendigt|length }}</h2></summary>{{ reihen(c.angekuendigt, True) }}</details>
+  {% if c.unklar %}<details class="panel"><summary><h2>Ohne Termin · {{ c.unklar|length }}</h2></summary><p class="muted small">TMDB kennt für diese Teile kein Datum. Sie zählen nirgends mit.</p>{{ reihen(c.unklar, True) }}</details>{% endif %}
+  {% if upgrades %}<details class="panel"><summary><h2>Lieblinge nur in DVD-Qualität · {{ upgrades|length }}</h2></summary>
+    <p class="muted small">Ab 4 Sternen. Ob es eine bessere Fassung gibt, prüft Cinema OS nicht.</p>
+    <div class="luecken">{% for u in upgrades %}
+      <div class="luecke">{% if u.poster_path %}<img loading="lazy" src="{{ poster(u.poster_path, 'w154') }}" alt="">{% else %}<span class="ph"></span>{% endif %}
+        <div><a href="{{ base }}/film/{{ u.id }}"><b>{{ u.title }}</b></a> <span class="muted small">{{ u.year or '' }} · ★ {{ u.stars|sterne }}</span>
+          <div class="lact">{% with w = u, format = '4k', text = 'In 4K wünschen' %}{% include "partials/wunsch_knopf.html" %}{% endwith %}</div></div></div>
+    {% endfor %}</div></details>{% endif %}
+  {% if aus %}<details class="panel"><summary><h2>Ausgeblendet · {{ aus|length }}</h2></summary>
+    {% for a in aus %}<form method="post" action="{{ base }}/check/ausblenden" class="mailbox-row"><span>{{ a.title }} <span class="muted small">{{ {'teil': 'Film', 'reihe': 'ganze Reihe', 'doppelt': 'Mehrfachkauf'}[a.art] }}</span></span>
+      <input type="hidden" name="art" value="{{ a.art }}"><input type="hidden" name="ref" value="{{ a.ref }}"><input type="hidden" name="zurueck" value="1"><button class="btn sm">Wieder zeigen</button></form>{% endfor %}</details>{% endif %}
+</div>
+{% endblock %}
