@@ -213,7 +213,7 @@ class WishStore:
                    WHERE m.tmdb_id IS NOT NULL AND m.media='movie'
                      AND EXISTS (SELECT 1 FROM editions e WHERE e.movie_id=m.id AND e.kind='kauf')
                      AND NOT EXISTS (SELECT 1 FROM editions e WHERE e.movie_id=m.id AND e.kind='kauf'
-                                     AND NOT (e.source='dvd' OR COALESCE(e.video,'')='SD'))
+                                     AND NOT (e.source IN ('dvd','vhs') OR COALESCE(e.video,'')='SD'))
                    GROUP BY m.id ORDER BY stars DESC, m.title COLLATE NOCASE LIMIT ?""", (limit,))]
         return [{**r, "wunsch": wishes.get((r["tmdb_id"], r["media"]))} for r in rows]
 

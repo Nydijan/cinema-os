@@ -15,6 +15,8 @@ log = logging.getLogger("cinema_os.player")
 DEFAULTS = {
     "apple_media": "", "apple_remote": "", "avr": "", "avr_input_apple": "", "avr_input_disc": "",
     "prime_select": True, "wake_wait": 6, "scene": "",
+    # Cinema Mode: Lampen (kommagetrennt), die im Film ausgehen, Pausenlicht, Nachtlicht nach Sonnenuntergang
+    "kino_licht": False, "kino_aus": "", "kino_pause": "", "kino_pause_pct": 10, "kino_nacht_pct": 0,
 }
 ASIN_RE = re.compile(r"^B0[0-9A-Z]{8}$")
 
@@ -36,7 +38,7 @@ def save(db, data: dict) -> None:
                 v = str(v).lower() in ("1", "true", "on", "ja")
             elif isinstance(default, int):
                 try:
-                    v = max(0, min(30, int(v)))
+                    v = max(0, min(100 if k.endswith("_pct") else 30, int(v)))
                 except (TypeError, ValueError):
                     v = default
             else:
@@ -67,6 +69,8 @@ async def suggest(cfg: dict) -> dict:
     if not cfg["avr"]:
         avr = [s for s in players if any(re.search(r"blu-?ray|dvd", x, re.I)
                                          for x in (s["attributes"].get("source_list") or []))]
+        # Denon-Receiver erscheinen zweimal (Steuerung und HEOS). Nur die Steuerung kann einschalten (Merkmal 128).
+        avr.sort(key=lambda s: not (s["attributes"].get("supported_features") or 0) & 128)
         if avr:
             cfg["avr"] = avr[0]["entity_id"]
     if cfg["avr"]:
@@ -156,7 +160,7 @@ def best_edition(movie: dict) -> dict | None:
     return eds[0] if eds else None
 
 
-async def start(db, movie: dict, edition: dict) -> str:
+async def start(db, movie: dict, edition: dict, kino=None) -> str:
     """Startet die Wiedergabe. Gibt eine kurze Meldung für die Oberfläche zurück."""
     cfg = load(db)
     if not cfg["apple_media"] or not cfg["avr"]:
@@ -165,10 +169,15 @@ async def start(db, movie: dict, edition: dict) -> str:
     if disc:
         if not cfg["avr"] or not cfg["avr_input_disc"]:
             raise ha.HAError("Für Discs zuerst AV-Receiver und Disc-Eingang unter Setup → Wiedergabe wählen.")
-        await ha.call("media_player", "turn_on", {"entity_id": cfg["avr"]})
+        try:
+            await ha.call("media_player", "turn_on", {"entity_id": cfg["avr"]})
+        except ha.HAError as e:
+            raise ha.HAError(f"Der Receiver lässt sich nicht einschalten. Unter Setup → Wiedergabe den anderen Eintrag wählen? ({e})") from e
         await asyncio.sleep(1.5)
         await ha.call("media_player", "select_source", {"entity_id": cfg["avr"], "source": cfg["avr_input_disc"]})
         await _scene(cfg)
+        if kino:
+            await kino.begin(movie, edition, cfg, None)
         return f"Receiver auf „{cfg['avr_input_disc']}“ – Disc einlegen und los."
     if not cfg["apple_media"]:
         raise ha.HAError("Zuerst das Apple TV unter Setup → Wiedergabe wählen.")
@@ -179,30 +188,31 @@ async def start(db, movie: dict, edition: dict) -> str:
                              "und den Link unter „Bearbeiten“ bei „Abspiel-Link“ einfügen.")
         raise ha.HAError("Kein Apple-TV-Link gefunden. In der Apple-TV-App beim Film „Teilen → Link kopieren“ "
                          "und unter „Bearbeiten“ bei „Abspiel-Link“ einfügen.")
-    asyncio.create_task(_run(cfg, link, edition["source"] == "amazon"))
+    if not await kino.begin(movie, edition, cfg, link):
+        return "Startet schon …"
     return "Wird gestartet …"
 
 
-async def _run(cfg: dict, link: str, prime: bool) -> None:
-    try:
-        before = await ha.state(cfg["apple_media"])
-        asleep = not before or before.get("state") in ("off", "standby", "unavailable", "unknown")
-        await ha.call("media_player", "turn_on", {"entity_id": cfg["apple_media"]})
-        if cfg["avr"] and cfg["avr_input_apple"]:
-            try:
-                await ha.call("media_player", "select_source", {"entity_id": cfg["avr"], "source": cfg["avr_input_apple"]})
-            except ha.HAError as e:
-                log.info("Receiver-Eingang nicht gesetzt: %s", e)
-        await asyncio.sleep(cfg["wake_wait"] if asleep else 1.5)
-        await ha.call("media_player", "play_media", {"entity_id": cfg["apple_media"], "media_content_type": "url",
-                                                     "media_content_id": link})
-        if prime and cfg["prime_select"] and cfg["apple_remote"]:
-            await asyncio.sleep(6)
-            await ha.call("remote", "send_command", {"entity_id": cfg["apple_remote"], "command": "select"})
-        await _scene(cfg)
-        log.info("Gestartet: %s", link)
-    except ha.HAError as e:
-        log.warning("Start fehlgeschlagen: %s", e)
+async def _run(cfg: dict, link: str, prime: bool, say=lambda text: None) -> None:
+    """Startfolge. Fehler gehen an den Aufrufer (Cinema Mode), der sie anzeigt."""
+    before = await ha.state(cfg["apple_media"])
+    asleep = not before or before.get("state") in ("off", "standby", "unavailable", "unknown")
+    say("Apple TV wird eingeschaltet …" if asleep else "Film wird geöffnet …")
+    await ha.call("media_player", "turn_on", {"entity_id": cfg["apple_media"]})
+    if cfg["avr"] and cfg["avr_input_apple"]:
+        try:
+            await ha.call("media_player", "select_source", {"entity_id": cfg["avr"], "source": cfg["avr_input_apple"]})
+        except ha.HAError as e:
+            log.info("Receiver-Eingang nicht gesetzt: %s", e)
+    await asyncio.sleep(cfg["wake_wait"] if asleep else 1.5)
+    say("Film wird geöffnet …")
+    await ha.call("media_player", "play_media", {"entity_id": cfg["apple_media"], "media_content_type": "url",
+                                                 "media_content_id": link})
+    if prime and cfg["prime_select"] and cfg["apple_remote"]:
+        await asyncio.sleep(6)
+        await ha.call("remote", "send_command", {"entity_id": cfg["apple_remote"], "command": "select"})
+    await _scene(cfg)
+    log.info("Gestartet: %s", link)
 
 
 async def _scene(cfg: dict) -> None:

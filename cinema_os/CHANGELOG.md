@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0
+
+- Cinema Mode: Nach „Abspielen“ zeigt eine Leiste, was passiert: Start, Film läuft, Pause, Ende oder Fehler. „Beenden“ bricht auch einen laufenden Start ab.
+- Licht: Gewählte Lampen gehen beim Film aus, in der Pause geht ein Pausenlicht an, am Ende ist alles wie vorher. Von Hand geschaltete Lampen bleiben unberührt. Einstellbar unter Setup → Wiedergabe.
+- Am Filmende fragt Cinema OS, ob der Titel als gesehen gilt.
+- Neuer Sensor `binary_sensor.cinema_os_film_laeuft` als Bedingung für eigene Automationen.
+- Discs: Bei Denon-Receivern wählt Cinema OS den Eintrag, der auch einschalten kann.
+- Neue Quelle: VHS.
+
 ## 0.9.1
 
 - Schnellbewertung: Nach dem Tippen bleiben die erfassten Sterne kurz stehen, bevor der nächste Titel kommt. Oben steht die letzte Bewertung mit „Ändern“.

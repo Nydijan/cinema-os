@@ -95,6 +95,7 @@ document.addEventListener("click", function (e) {
   });
 });
 </script>
+<div id="kino" hx-get="{{ base }}/kino" hx-trigger="load, kino from:body" hx-swap="outerHTML"></div>
 <div id="toast" aria-live="polite"></div>
 </body>
 </html>

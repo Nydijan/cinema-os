@@ -134,6 +134,7 @@ SOURCES = {
     "uhd": "UHD Blu-ray",
     "bluray": "Blu-ray",
     "dvd": "DVD",
+    "vhs": "VHS",
     "other": "Sonstige",
 }
 KINDS = {"kauf": "Kauf", "leihe": "Leihe", "offen": "Kauf oder Leihe offen"}
@@ -731,7 +732,7 @@ class Database(profiles.ProfileStore, wishes.WishStore):
                 "series": one(f"SELECT COUNT(*) FROM ({owned_tv})"),
                 "apple": one("SELECT COUNT(DISTINCT movie_id) FROM editions WHERE source='apple' AND kind!='leihe'"),
                 "amazon": one("SELECT COUNT(DISTINCT movie_id) FROM editions WHERE source='amazon' AND kind!='leihe'"),
-                "physical": one("SELECT COUNT(DISTINCT movie_id) FROM editions WHERE source IN ('uhd','bluray','dvd')"),
+                "physical": one("SELECT COUNT(DISTINCT movie_id) FROM editions WHERE source IN ('uhd','bluray','dvd','vhs')"),
                 "uhd": one("SELECT COUNT(DISTINCT movie_id) FROM editions WHERE video='4K' AND kind!='leihe'"),
                 "unwatched": one(f"SELECT COUNT(*) FROM movies WHERE id IN ({owned}) AND id NOT IN (SELECT movie_id "
                                  f"FROM profile_movies WHERE watched=1 AND profile_id IN ({ids}))"),

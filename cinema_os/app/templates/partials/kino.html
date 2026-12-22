@@ -1,0 +1,17 @@
+{% set poll = 'every 2s, ' if k and aktiv else '' %}
+<div id="kino" class="{{ 'kinobar' if k }}" hx-get="{{ base }}/kino" hx-trigger="{{ poll }}kino from:body" hx-swap="outerHTML">
+  {% if k %}
+  <span class="kdot {{ k.zustand }}"></span>
+  <div class="ktext"><a href="{{ base }}/film/{{ k.film }}"><b>{{ k.titel }}</b></a><span>{{ k.text }}</span></div>
+  <div class="kact">
+    {% macro knopf(a, t, gold=False) %}<button class="btn sm{{ ' gold' if gold }}" hx-post="{{ base }}/kino/{{ a }}" hx-target="#kino" hx-swap="outerHTML">{{ t }}</button>{% endmacro %}
+    {% if aktiv %}
+      {% if k.disc %}{% if k.zustand == 'laeuft' %}{{ knopf('pause', 'Pause') }}{% else %}{{ knopf('laeuft', 'Film läuft', True) }}{% endif %}{% endif %}
+      {{ knopf('ende', 'Beenden') }}
+    {% else %}
+      {% if k.zustand == 'beendet' and (k.gespielt > 600 or k.disc) %}{{ knopf('gesehen', 'Heute gesehen' ~ (' (beide)' if beide else ''), True) }}{% endif %}
+      {{ knopf('weg', 'Schließen') }}
+    {% endif %}
+  </div>
+  {% endif %}
+</div>

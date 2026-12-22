@@ -149,6 +149,7 @@ FORMATS = [  # (Muster im Artikelnamen, Quelle, Bild)
     (r"4K\s*Ultra\s*HD|4K\s*UHD|\bUHD\b|4K\b", "uhd", "4K"),
     (r"Blu-?ray", "bluray", "HD"),
     (r"\bDVD\b", "dvd", "SD"),
+    (r"\bVHS\b", "vhs", "SD"),
 ]
 TV_HINT = r"Staffel|Season|Series\b|Serie\b|Komplettbox|Die komplette|Complete Collection|Folge\s*\d|Episoden"
 

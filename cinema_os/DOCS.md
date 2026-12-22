@@ -22,6 +22,7 @@ Läuft der Mosquitto-Broker, legt Cinema OS automatisch ein Gerät „Cinema OS�
 | `sensor.cinema_os_unwatched_movies` | Ungesehene Filme |
 | `sensor.cinema_os_pending_imports` | Einträge mit offenem Kauf/Leihe |
 | `sensor.cinema_os_collection_value` | Summe bekannter Kaufpreise |
+| `binary_sensor.cinema_os_film_laeuft` | An, solange Cinema OS das Licht für einen Film steuert |
 | `sensor.cinema_os_latest_movie` | Letzter Filmkauf, Attribut `anbieter` |
 
 Leihfilme zählen nicht zur Sammlung.
@@ -43,6 +44,13 @@ Cinema OS schätzt aus deinen Sternen und Kategorien, wie dir ein Titel gefällt
 Der Sammlungscheck (über **Reihen** oder **Wunschliste**) vergleicht deine Filmreihen mit TMDB. Es zählen nur Teile mit gesichertem Erscheinungsdatum, Leihen gelten nicht als Besitz. Eigene Universen haben keine Soll-Liste und deshalb keine Quote.
 
 Wünsche gelten für alle Profile. Preise vergleicht Cinema OS nicht, die Wunschliste verlinkt dafür zu JustWatch und Amazon.
+
+## Cinema Mode
+
+Startest du einen Film aus Cinema OS, begleitet die App ihn bis zum Ende. Unter **Setup → Wiedergabe** wählst du, welche Lampen im Film ausgehen und welche in der Pause leuchtet. Normales Fernsehen und Filme, die du direkt am Apple TV startest, lösen nichts aus.
+
+- Play und Pause meldet das Apple TV. Bei Discs meldet kein Gerät etwas, dafür gibt es Knöpfe in der Leiste.
+- Steuert eine eigene Automation dieselben Lampen, etwa bei Sonnenuntergang, ergänze dort die Bedingung, dass `binary_sensor.cinema_os_film_laeuft` nicht `on` ist. Cinema OS holt das Nachtlicht nach dem Film nach, wenn du dafür eine Helligkeit einträgst.
 
 ## Datensicherung
 

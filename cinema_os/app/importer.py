@@ -179,7 +179,7 @@ class Importer:
         self.db.update_import(import_id, status="imported", movie_id=movie_id, kind=kind, tmdb_id=tmdb_id)
         self.on_change()
         if notify and kind == "kauf":
-            src = {"uhd": "UHD Blu-ray", "bluray": "Blu-ray", "dvd": "DVD"}.get(disc["source"]) if disc else \
+            src = {"uhd": "UHD Blu-ray", "bluray": "Blu-ray", "dvd": "DVD", "vhs": "VHS"}.get(disc["source"]) if disc else \
                 {"apple": "Apple TV", "amazon": "Prime Video"}.get(imp["provider"], imp["provider"])
             label = "Neue Serie" if data.get("media") == "tv" else "Neuer Film"
             self.notify(f"{label} in Cinema OS", f"{data['title']} · {src}")
@@ -188,7 +188,7 @@ class Importer:
     async def add_list(self, titles: list[str], source: str = "bluray") -> dict:
         """Titelliste (z. B. vom Regalfoto) als Disc-Käufe in die Prüfliste bzw. direkt in die Sammlung."""
         from .receipts import disc_format
-        video = {"uhd": "4K", "bluray": "HD", "dvd": "SD"}.get(source)
+        video = {"uhd": "4K", "bluray": "HD", "dvd": "SD", "vhs": "SD"}.get(source)
         stats = {"new": 0, "imported": 0, "skipped": 0}
         for raw in titles:
             fmt = disc_format(raw) or {"source": source, "video": video, "steelbook": False, "media": "movie"}

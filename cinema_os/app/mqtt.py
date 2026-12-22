@@ -10,6 +10,7 @@ log = logging.getLogger("cinema_os.mqtt")
 
 STATE_TOPIC = "cinema_os/state"
 AVAIL_TOPIC = "cinema_os/status"
+KINO_TOPIC = "cinema_os/film_laeuft"
 DEVICE = {
     "identifiers": ["cinema_os"],
     "name": "Cinema OS",
@@ -112,6 +113,10 @@ def discovery_messages() -> list[tuple[str, dict]]:
         "json_attributes_topic": STATE_TOPIC,
         "json_attributes_template": "{{ {'fehler': value_json.sync_error_text} | tojson }}",
         "availability_topic": AVAIL_TOPIC, "device": DEVICE}))
+    msgs.append(("homeassistant/binary_sensor/cinema_os/film_laeuft/config", {
+        "name": "Film läuft", "unique_id": "cinema_os_film_laeuft",
+        "default_entity_id": "binary_sensor.cinema_os_film_laeuft", "icon": "mdi:theater",
+        "state_topic": KINO_TOPIC, "availability_topic": AVAIL_TOPIC, "device": DEVICE}))
     return msgs
 
 
@@ -120,6 +125,7 @@ class Publisher:
         self.client = None
         self.ready = threading.Event()
         self._last = None
+        self._kino = False
 
     def start(self, stats_fn):
         creds = supervisor_mqtt()
@@ -139,6 +145,7 @@ class Publisher:
             for topic, cfg in discovery_messages():
                 client.publish(topic, json.dumps(cfg), retain=True)
             client.publish(AVAIL_TOPIC, "online", retain=True)
+            client.publish(KINO_TOPIC, "ON" if self._kino else "OFF", retain=True)
             self.ready.set()
             self.publish(stats_fn())
             log.info("MQTT verbunden, %d Sensoren angemeldet", len(SENSORS))
@@ -158,6 +165,12 @@ class Publisher:
         if payload != self._last:
             self.client.publish(STATE_TOPIC, payload, retain=True)
             self._last = payload
+
+    def publish_kino(self, on: bool):
+        """An, solange Cinema OS das Licht für einen Film steuert (Bedingung für eigene Automationen)."""
+        self._kino = on
+        if self.client and self.ready.is_set():
+            self.client.publish(KINO_TOPIC, "ON" if on else "OFF", retain=True)
 
     def stop(self):
         if self.client:

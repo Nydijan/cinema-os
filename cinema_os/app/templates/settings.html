@@ -75,6 +75,16 @@
       {{ pick("scene", "Szene oder Skript beim Start (optional)", ents.scene, player.scene) }}
       <label>Wartezeit nach dem Einschalten (Sek.)<input name="wake_wait" type="number" min="0" max="30" value="{{ player.wake_wait }}"></label>
       <label class="chk"><input type="checkbox" name="prime_select" value="1" {{ 'checked' if player.prime_select }}> Prime-Profilauswahl automatisch bestätigen</label>
+      <div class="sub">Cinema Mode: Licht</div>
+      <p class="small muted" style="grid-column:1/-1;margin:0">Gilt nur für Filme, die du hier startest. Schaltest du eine Lampe selbst, lässt Cinema OS sie bis zum Ende in Ruhe.</p>
+      <input type="hidden" name="kino_form" value="1">
+      <label class="chk" style="grid-column:1/-1"><input type="checkbox" name="kino_licht" value="1" {{ 'checked' if player.kino_licht }}> Licht beim Film steuern</label>
+      <div style="grid-column:1/-1"><span class="small muted">Aus, solange der Film läuft</span>
+        <div class="chips" style="margin-top:6px">{% set aus = player.kino_aus.split(',') %}{% for eid, fname in ents.light %}<label class="chk"><input type="checkbox" name="kino_aus" value="{{ eid }}" {{ 'checked' if eid in aus }}> {{ fname }}</label>{% endfor %}
+        {% for e in aus if e and e not in ents.light|map('first') %}<label class="chk"><input type="checkbox" name="kino_aus" value="{{ e }}" checked> {{ e }}</label>{% endfor %}</div></div>
+      {{ pick("kino_pause", "Pausenlicht", ents.light, player.kino_pause) }}
+      <label>Helligkeit in der Pause (%)<input name="kino_pause_pct" type="number" min="1" max="100" value="{{ player.kino_pause_pct }}"></label>
+      <label>Nach dem Film, wenn es inzwischen dunkel ist (%)<input name="kino_nacht_pct" type="number" min="0" max="100" value="{{ player.kino_nacht_pct }}" title="0 = Licht wie vor dem Film"></label>
       <div class="sub">Link-Suche testen</div>
       <div style="grid-column:1/-1">
         <p class="small muted" style="margin-top:0">Fragt nur die Quellen ab, schaltet nichts ein. Für Filme ohne Beleg (Store-ID).</p>

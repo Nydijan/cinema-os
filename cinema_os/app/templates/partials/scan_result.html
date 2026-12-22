@@ -15,7 +15,7 @@
     <input type="hidden" name="ean" value="{{ ean }}">
     <input type="hidden" name="raw" value="{{ raw }}">
     <div class="fmt">
-      {% for key in ['uhd', 'bluray', 'dvd'] %}
+      {% for key in ['uhd', 'bluray', 'dvd', 'vhs'] %}
       <label class="chip {{ 'on' if fmt.source == key }}"><input type="radio" name="source" value="{{ key }}" {{ 'checked' if fmt.source == key }}
         onchange="this.closest('.fmt').querySelectorAll('.chip').forEach(c=>c.classList.toggle('on', c.contains(this)))">{{ SOURCES[key] }}</label>
       {% endfor %}

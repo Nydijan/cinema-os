@@ -22,6 +22,7 @@ from . import ha, omdb, player, scan, vorschlag
 from .profiles import SICHT
 from .wishes import FORMATS, released
 from .importer import Importer, ha_notifier
+from .kino import ACTIVE, Kino
 from .mailboxes import MailboxError, MailboxStore
 from .mqtt import Publisher
 from .tmdb import TMDB, TMDBError, poster_url
@@ -34,6 +35,7 @@ settings = load_settings()
 db = Database(DATA_DIR / "cinema_os.db")
 tmdb = TMDB(settings.tmdb_token, settings.language, settings.region) if settings.tmdb_enabled else None
 mqtt = Publisher()
+kino = Kino(db, mqtt.publish_kino)
 
 
 def full_stats() -> dict:
@@ -115,7 +117,9 @@ async def lifespan(_app):
     # Standard: Abruf nur auf Knopfdruck. Ein Intervall > 0 in der Konfiguration schaltet den Takt ein.
     task = asyncio.create_task(importer.loop(settings.mail_interval)) if settings.mail_interval > 0 else None
     sync = asyncio.create_task(sync_reihen())
+    kino.resume()
     yield
+    await kino.shutdown()                        # Sitzung bleibt gespeichert und geht nach dem Neustart weiter
     sync.cancel()
     if task:
         task.cancel()
@@ -690,7 +694,7 @@ def ai_task_entity() -> str:
 @app.get("/einstellungen", response_class=HTMLResponse)
 async def settings_page(request: Request, importiert: int | None = None, meldung: str = "", postfach: str = ""):
     cfg = await player.suggest(player.load(db))
-    ents, ha_error = {"media_player": [], "remote": [], "scene": [], "ai_task": []}, None
+    ents, ha_error = {"media_player": [], "remote": [], "scene": [], "ai_task": [], "light": []}, None
     sources = {}
     try:
         for s in await ha.states():
@@ -718,7 +722,10 @@ async def settings_page(request: Request, importiert: int | None = None, meldung
 @app.post("/einstellungen/wiedergabe")
 async def settings_player(request: Request):
     form = await request.form()
-    player.save(db, dict(form))
+    data = dict(form)
+    if "kino_form" in form:
+        data["kino_aus"] = ",".join(e for e in form.getlist("kino_aus") if str(e).startswith("light."))
+    player.save(db, data)
     if "ai_task" in form:
         db.meta_set("ai_task", form.get("ai_task") or "")
     return go(request, "/einstellungen?meldung=Gespeichert#wiedergabe")
@@ -760,7 +767,30 @@ async def link_test(request: Request, q: str = "", quelle: str = "apple"):
 
 # ---------------- Abspielen ----------------
 def toast(msg: str, ok: bool = True) -> HTMLResponse:
-    return HTMLResponse(f'<div class="toast {"ok" if ok else "err"}" role="status">{escape(msg)}</div>')
+    return HTMLResponse(f'<div class="toast {"ok" if ok else "err"}" role="status">{escape(msg)}</div>',
+                        headers={"HX-Trigger": "kino"})
+
+
+# ---------------- Cinema Mode ----------------
+@app.get("/kino", response_class=HTMLResponse)
+async def kino_bar(request: Request):
+    s = kino.visible()
+    movie = db.get_movie(s["film"]) if s else None
+    return render(request, "partials/kino.html", k=s if movie else None, aktiv=kino.active(), m=movie)
+
+
+@app.post("/kino/{aktion}", response_class=HTMLResponse)
+async def kino_action(request: Request, aktion: str):
+    if aktion == "ende":
+        await kino.stop()
+    elif aktion in ("laeuft", "pause"):
+        await kino.manual(aktion)
+    elif aktion in ("gesehen", "weg") and not kino.active():
+        if aktion == "gesehen" and kino.visible():
+            db.watched_today(kino.s["film"])
+            changed()
+        kino.dismiss()
+    return await kino_bar(request)
 
 
 @app.post("/ausgabe/{edition_id}/abspielen", response_class=HTMLResponse)
@@ -771,7 +801,7 @@ async def play_edition(edition_id: int):
     if not edition:
         return toast("Version nicht gefunden.", False)
     try:
-        return toast(await player.start(db, movie, edition))
+        return toast(await player.start(db, movie, edition, kino))
     except ha.HAError as e:
         return toast(str(e), False)
 
@@ -783,7 +813,7 @@ async def play_movie(movie_id: int):
     if not edition:
         return toast("Keine abspielbare Version (Leihfilme sind ausgenommen).", False)
     try:
-        return toast(await player.start(db, movie, edition))
+        return toast(await player.start(db, movie, edition, kino))
     except ha.HAError as e:
         return toast(str(e), False)
 
@@ -825,8 +855,8 @@ async def scan_save(request: Request, ean: str = Form(...), tmdb_id: str = Form(
     code = scan.valid_ean(ean)
     if not code:
         return toast("Ungültiger Barcode.", False)
-    source = source if source in ("uhd", "bluray", "dvd", "other") else "bluray"
-    edition = {"source": source, "kind": "kauf", "video": {"uhd": "4K", "bluray": "HD", "dvd": "SD"}.get(source),
+    source = source if source in ("uhd", "bluray", "dvd", "vhs", "other") else "bluray"
+    edition = {"source": source, "kind": "kauf", "video": {"uhd": "4K", "bluray": "HD", "dvd": "SD", "vhs": "SD"}.get(source),
                "steelbook": bool(steelbook), "ean": code, "note": raw or None,
                "cut": __import__("app.tmdb", fromlist=["cut_in_title"]).cut_in_title(raw)}
     if box:
@@ -892,7 +922,7 @@ async def list_photo(request: Request, files: list[UploadFile]):
 @app.post("/import/liste")
 async def list_save(request: Request, text: str = Form(""), source: str = Form("bluray")):
     titles = scan.parse_list(text[:60_000])[:400]
-    source = source if source in ("uhd", "bluray", "dvd") else "bluray"
+    source = source if source in ("uhd", "bluray", "dvd", "vhs") else "bluray"
     r = await importer.add_list(titles, source)
     changed()
     msg = f"{r['new']} Titel eingelesen, {r['imported']} direkt übernommen"
@@ -1336,7 +1366,7 @@ async def api_add_discs(request: Request):
             results.append({"status": "fehler", "error": "Eintrag ist kein Objekt"})
             continue
         media = "tv" if it.get("media") == "tv" else "movie"
-        source = it.get("source") if it.get("source") in ("uhd", "bluray", "dvd", "other", "apple", "amazon") else "dvd"
+        source = it.get("source") if it.get("source") in ("uhd", "bluray", "dvd", "vhs", "other", "apple", "amazon") else "dvd"
         from .player import normalize_link
         link = normalize_link(str(it.get("link") or ""))[:500] or None
         extra = {"deep_link": link,
@@ -1381,7 +1411,7 @@ async def api_add_discs(request: Request):
         db.add_edition(movie_id, {
             "source": source, "kind": "kauf",
             "video": (it.get("video") if it.get("video") in ("4K", "HD", "SD") else None)
-                     or {"uhd": "4K", "bluray": "HD", "dvd": "SD"}.get(source),
+                     or {"uhd": "4K", "bluray": "HD", "dvd": "SD", "vhs": "SD"}.get(source),
             "deep_link": link, "hdr": extra["hdr"], "audio": extra["audio"],
             "steelbook": bool(it.get("steelbook")), "cut": (str(it.get("cut") or "").strip()[:60] or None),
             "season": season if media == "tv" else None, "note": (str(it.get("note") or "").strip()[:300] or None),
