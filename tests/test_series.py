@@ -170,3 +170,23 @@ def test_season_field_is_saved(client):
     assert db.get_movie(mid)["editions"][0]["season"] is None
     client.post(f"/film/{mid}/ausgabe", data={"source": "dvd", "season": "2", "trotzdem": "1"})
     assert db.get_movie(mid)["editions"][-1]["season"] == "2"
+
+
+def test_fill_prices_only_empty(client):
+    db = client.main.db
+    mid = db.add_movie({"title": "Preisfilm"})
+    a = db.add_edition(mid, {"source": "amazon", "kind": "kauf"})
+    b = db.add_edition(mid, {"source": "dvd", "kind": "kauf", "price": 5.0, "purchase_date": "2020-01-01"})
+    items = [{"id": a, "price": 9.99, "date": "2019-05-08", "order_id": "D01-1"}, {"id": b, "price": 1.0},
+             {"id": 99999, "price": 1.0}, {"id": a, "price": "x"}]
+    dry = client.post("/api/preise", json={"items": items, "dry_run": True}).json()
+    assert dry["counts"] == {"würde ergänzt": 1, "hat schon einen Preis": 1, "fehler": 2} and dry["sum"] == 9.99
+    assert db.get_edition(a)["price"] is None
+    client.post("/api/preise", json={"items": items})
+    e = db.get_edition(a)
+    assert (e["price"], e["purchase_date"], e["order_id"]) == (9.99, "2019-05-08", "D01-1")
+    assert db.get_edition(b)["price"] == 5.0
+    assert client.post("/api/preise", json={"items": items}).json()["counts"]["hat schon einen Preis"] == 2
+    imp = {"price": 9.99, "purchase_date": "2019-05-08", "order_id": "D01-1"}
+    assert client.main.importer._fill_edition(mid, imp, "kauf", None, False) is True
+    assert client.post("/api/preise", json={"items": []}).status_code == 400

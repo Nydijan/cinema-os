@@ -1,6 +1,7 @@
 """Cinema OS – Web-App (FastAPI, servergerendert, läuft hinter HA Ingress)."""
 import asyncio
 import json
+import re
 from html import escape
 import logging
 import os
@@ -1428,6 +1429,47 @@ async def api_add_discs(request: Request):
     for r in results:
         counts[r["status"]] = counts.get(r["status"], 0) + 1
     return JSONResponse({"counts": counts, "results": results})
+
+
+@app.post("/api/preise")
+async def api_fill_prices(request: Request):
+    """Preis, Kaufdatum und Bestellnummer bei vorhandenen Versionen nachtragen (z. B. aus dem Amazon-Datenexport).
+    Füllt nur leere Felder, überschreibt und löscht nie etwas."""
+    try:
+        body = await request.json()
+    except ValueError:
+        return JSONResponse({"error": "JSON erwartet"}, status_code=400)
+    items = body.get("items") if isinstance(body, dict) else None
+    if not isinstance(items, list) or not items or len(items) > 1000:
+        return JSONResponse({"error": "items: 1–1000 Einträge"}, status_code=400)
+    dry = bool(body.get("dry_run"))
+    counts, problems, total = {}, [], 0.0
+    for it in items:
+        eid = it.get("id") if isinstance(it, dict) else None
+        price = it.get("price") if isinstance(it, dict) else None
+        ed = db.get_edition(eid) if isinstance(eid, int) and not isinstance(eid, bool) else None
+        valid = isinstance(price, (int, float)) and not isinstance(price, bool) and 0 <= price < 10000
+        if not ed or not valid:
+            status = "fehler"
+            problems.append({"id": eid, "error": "Version nicht gefunden" if not ed else "Preis ungültig"})
+        elif ed["price"] is not None:
+            status = "hat schon einen Preis"
+        else:
+            fill = {"price": round(float(price), 2)}
+            date = str(it.get("date") or "")
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", date) and not ed["purchase_date"]:
+                fill["purchase_date"] = date
+            order = str(it.get("order_id") or "").strip()[:40]
+            if order and (not ed["order_id"] or ed["order_id"] == "liste"):
+                fill["order_id"] = order
+            if not dry:
+                db.update_edition(eid, fill)
+            total += fill["price"]
+            status = "würde ergänzt" if dry else "ergänzt"
+        counts[status] = counts.get(status, 0) + 1
+    if not dry:
+        changed()
+    return JSONResponse({"counts": counts, "sum": round(total, 2), "problems": problems[:50]})
 
 
 @app.get("/api/stats")

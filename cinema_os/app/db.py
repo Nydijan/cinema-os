@@ -692,6 +692,11 @@ class Database(profiles.ProfileStore, wishes.WishStore):
     EDITABLE = ("source", "kind", "purchase_date", "price", "order_id", "store_id", "video", "hdr",
                 "audio", "cut", "steelbook", "deep_link", "note", "ean", "season")
 
+    def get_edition(self, edition_id: int) -> dict | None:
+        with self.conn() as c:
+            r = c.execute("SELECT * FROM editions WHERE id=?", (edition_id,)).fetchone()
+            return dict(r) if r else None
+
     def edition_movie(self, edition_id: int) -> int | None:
         with self.conn() as c:
             r = c.execute("SELECT movie_id FROM editions WHERE id=?", (edition_id,)).fetchone()

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.5
+
+- Preise, Kaufdaten und Bestellnummern lassen sich gesammelt nachtragen, zum Beispiel aus dem Amazon-Datenexport. Es werden nur leere Felder gefüllt.
+- Mail-Import: Ein Prime-Beleg, dessen Bestellnummer schon beim Film steht, legt keine zweite Version mehr an.
+
 ## 1.0.4
 
 - Versionsanzeige in der Oberfläche korrigiert.

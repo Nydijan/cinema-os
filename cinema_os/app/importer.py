@@ -199,6 +199,9 @@ class Importer:
         movie = self.db.get_movie(movie_id)
         if movie.get("media") == "tv" and not season:       # Specials ohne Staffel nicht zusammenwerfen
             return False
+        if not episode and imp["order_id"] and any(e["source"] == "amazon" and e["order_id"] == imp["order_id"]
+                                                   for e in movie["editions"]):
+            return True                                     # Beleg schon erfasst (z. B. per Datenexport)
         for e in movie["editions"]:
             if (e["source"], e["kind"], e["season"]) != ("amazon", kind, season) or (e["order_id"] and not episode):
                 continue
