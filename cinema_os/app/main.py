@@ -328,14 +328,14 @@ def group_items(movies: list[dict]) -> list[dict]:
 @app.get("/sammlung", response_class=HTMLResponse)
 async def collection(request: Request, q: str = "", genre: str = "", source: str = "",
                      sort: str = "added", alle: int = 0, kategorie: str = "", art: str = "",
-                     reihen: str = "", f: str = "", status: str = ""):
+                     reihen: str = "", f: str = "", status: str = "", bild: str = ""):
     tag = int(kategorie) if kategorie.isdigit() else None
     art = art if art in ("movie", "tv") else ""
     # „Reihen zusammenfassen“ merkt sich die App; f=1 heißt: kommt aus dem Filterformular
     grouped = (reihen == "1") if (f or reihen) else request.cookies.get("cinema_reihen") == "1"
     movies = db.list_movies(q=q, genre=genre, source=source, sort=sort, only_owned=not alle and not tag, tag=tag,
-                            media=art, status=status)
-    ctx = dict(movies=movies, q=q, genre=genre, source=source, sort=sort, alle=alle, kategorie=tag, art=art, status=status,
+                            media=art, status=status, bild=bild)
+    ctx = dict(movies=movies, bild=bild, q=q, genre=genre, source=source, sort=sort, alle=alle, kategorie=tag, art=art, status=status,
                genres=db.genres(), tags=db.tags(), page="collection", grouped=grouped,
                items=group_items(movies) if grouped else [{"movie": m} for m in movies])
     if request.headers.get("HX-Request") and request.headers.get("HX-Target") == "grid":

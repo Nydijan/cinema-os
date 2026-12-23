@@ -12,26 +12,20 @@
   {% else %}
   {% if stats.pending %}<a class="notice pend" href="{{ base }}/import"><b>{{ stats.pending }}</b> Einträge warten in der Prüfliste →</a>{% endif %}
   {% if zu_bewerten %}<a class="notice pend" href="{{ base }}/bewerten"><b>{{ zu_bewerten }}</b> Titel warten auf deine Sterne. Zur Schnellbewertung →</a>{% endif %}
-  {% set pairs = [
-    [(stats.movies, 'Filme', base ~ '/sammlung', True), (stats.series, 'Serien', base ~ '/sammlung?art=tv', False)],
-    [(stats.uhd, 'in 4K', None, False), (stats.unwatched, 'ungesehen', base ~ '/sammlung?status=ungesehen&art=movie', False)],
-    [(stats.apple, 'Apple TV', base ~ '/sammlung?source=apple', False), (stats.amazon, 'Prime Video', base ~ '/sammlung?source=amazon', False)],
+  {% set tiles = [
+    (stats.movies, 'Filme', '/sammlung?art=movie', 'hl'), (stats.series, 'Serien', '/sammlung?art=tv', ''),
+    (stats.uhd, 'in 4K', '/sammlung?bild=4k', ''), (stats.unwatched, 'ungesehen', '/sammlung?status=ungesehen&art=movie', ''),
   ] %}
-  <div class="quellen">
-    {% for q in stats.sources if q.key not in ('apple', 'amazon') %}<a class="quelle" href="{{ base }}/sammlung?source={{ q.key }}"><b>{{ q.count }}</b> {{ q.label }}</a>{% endfor %}
-    {% if stats.value_total %}<a class="quelle wert" href="{{ base }}/einstellungen" title="Kaufpreise plus Schätzwerte für Versionen ohne Preis"><b>{{ '≈ ' if stats.value_estimated }}{{ "{:,}".format(stats.value_total|round|int).replace(",", ".") }} €</b> Sammlungswert</a>{% endif %}
+  <div class="kennzahlen" style="--n: {{ tiles|length + stats.sources|length + (2 if stats.value_total else 0) }}">
+    {% for val, label, href, cls in tiles %}<a class="stat {{ cls }}" href="{{ base }}{{ href }}"><b>{{ val }}</b><span>{{ label }}</span></a>
+    {% endfor %}
+    {% for q in stats.sources %}<a class="stat" href="{{ base }}/sammlung?source={{ q.key }}"><b>{{ q.count }}</b><span>{{ q.label }}</span></a>
+    {% endfor %}
+    {% if stats.value_total %}<a class="stat hl wert" href="{{ base }}/einstellungen" title="Kaufpreise plus Schätzwerte für Versionen ohne Preis"><b>{{ '≈ ' if stats.value_estimated }}{{ "{:,}".format(stats.value_total|round|int).replace(",", ".") }} €</b><span>Sammlungswert</span></a>{% endif %}
   </div>
   <div class="home-cols">
-    {% for pair in pairs %}
-    {% set g = galleries[loop.index0] if galleries|length > loop.index0 else none %}
+    {% for g in galleries[:3] %}
     <div class="home-col">
-      <div class="stats pair">
-        {% for val, label, href, hl in pair %}
-          {% if href %}<a class="stat{{ ' hl' if hl }}" href="{{ href }}"><b>{{ val }}</b><span>{{ label }}</span></a>
-          {% else %}<div class="stat"><b>{{ val }}</b><span>{{ label }}</span></div>{% endif %}
-        {% endfor %}
-      </div>
-      {% if g %}
       <section class="gallery" style="--tag: {{ g.tag.color }}">
         <div class="gallery-head">
           <h2><span class="tagdot"></span>{{ g.tag.name }}{% if beide %} · {{ g.tag.profil }}{% endif %}</h2>
@@ -45,7 +39,6 @@
         <div class="gallery-empty">Noch nichts in „{{ g.tag.name }}“. Öffne einen Film und tippe dort auf die Kategorie.</div>
         {% endif %}
       </section>
-      {% endif %}
     </div>
     {% endfor %}
   </div>

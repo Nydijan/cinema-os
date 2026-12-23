@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.3
+
+- Startseite: alle Kennzahlen in einer Leiste aus gleich großen Kacheln. Disc-Formate stehen jetzt neben Apple TV und Prime Video.
+- „in 4K“ ist klickbar und öffnet die passenden Titel. In der Sammlung gibt es dafür den Filter „Nur 4K“.
+- „Filme“ öffnet jetzt nur Filme, passend zur angezeigten Zahl.
+
 ## 1.2.2
 
 - Hinweis für die Home-Assistant-App (Companion App) überall, wo Dateien oder Kamera gebraucht werden: Import, Regalfoto, Barcode-Scan, eigenes Titelbild und Datensicherung. Mit Knopf „Im Browser öffnen“.

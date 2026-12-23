@@ -23,6 +23,10 @@
       <option value="">Alle Quellen</option>
       {% for k, v in SOURCES.items() %}<option value="{{ k }}" {{ 'selected' if k == source }}>{{ v }}</option>{% endfor %}
     </select>
+    <select name="bild">
+      <option value="">Jede Bildqualität</option>
+      <option value="4k" {{ 'selected' if bild == '4k' }}>Nur 4K</option>
+    </select>
     <select name="status">
       <option value="">Gesehen &amp; ungesehen</option>
       {% for k, v in {'ungesehen': 'Ungesehen', 'gesehen': 'Gesehen', 'sterne4': 'Ab 4 Sternen', 'sterne3': 'Ab 3 Sternen', 'unbewertet': 'Noch nicht bewertet', 'nicht': 'Nicht für mich'}.items() %}

@@ -300,7 +300,7 @@ class Database(profiles.ProfileStore, wishes.WishStore):
 
     def list_movies(self, q: str = "", genre: str = "", source: str = "", sort: str = "added",
                     only_owned: bool = False, tag: int | None = None, limit: int | None = None,
-                    media: str = "", reihe: int | None = None, status: str = "") -> list[dict]:
+                    media: str = "", reihe: int | None = None, status: str = "", bild: str = "") -> list[dict]:
         ids = ",".join(str(i) for i in self.view())
         pm = f"FROM profile_movies pm WHERE pm.movie_id=m.id AND pm.profile_id IN ({ids})"
         sql = """SELECT m.*, GROUP_CONCAT(DISTINCT e.source) AS sources,
@@ -316,7 +316,11 @@ class Database(profiles.ProfileStore, wishes.WishStore):
         if genre:
             where.append("m.genres LIKE ?")
             args.append(f'%"{genre}"%')
-        if source:
+        if bild == "4k":                                        # zusammen mit einer Quelle: dieselbe Version
+            where.append("m.id IN (SELECT movie_id FROM editions WHERE video='4K' AND kind!='leihe'"
+                         + (" AND source=?)" if source else ")"))
+            args += [source] if source else []
+        elif source:
             where.append("m.id IN (SELECT movie_id FROM editions WHERE source=?)")
             args.append(source)
         if only_owned:

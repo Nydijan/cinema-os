@@ -52,3 +52,19 @@ def test_cinema_mode_counts_finished_film(kino):  # noqa: F811
         await kino.stop()
         assert kino.dbx.get_movie(kino.film["id"])["watch_count"] == 1
     asyncio.run(go())
+
+
+def test_4k_tile_and_filter(client):  # noqa: F811
+    db, m, disc, apple = seed(client)
+    a = db.add_movie({"title": "Scharf", "runtime": 100})
+    db.add_edition(a, {"source": "apple", "video": "4K"})
+    db.add_edition(a, {"source": "dvd", "video": "SD"})
+    leihe = db.add_movie({"title": "Nur geliehen", "runtime": 100})
+    db.add_edition(leihe, {"source": "apple", "video": "4K", "kind": "leihe"})
+    names = lambda **k: [x["title"] for x in db.list_movies(bild="4k", **k)]  # noqa: E731
+    assert names() == ["Scharf"] and len(names()) == db.stats()["uhd"]
+    assert names(source="apple") == ["Scharf"] and names(source="dvd") == []
+    home = client.get("/").text
+    assert "/sammlung?bild=4k" in home and "/sammlung?source=apple" in home and "/sammlung?source=dvd" in home
+    page = client.get("/sammlung?bild=4k").text
+    assert "Scharf" in page and "Film A" not in page
