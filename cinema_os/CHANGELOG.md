@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0
+
+- Mail-Import: Belege lassen sich einmalig abrufen, ohne dass das Passwort gespeichert wird.
+- Neuer empfohlener Weg ganz ohne Postfach-Zugang: Mailordner mit den Kaufbelegen als .mbox exportieren und hochladen, mit Anleitung auf der Import-Seite.
+- Bei Apple-Mails wird der Text nur noch geladen, wenn der Betreff nach einer Rechnung klingt.
+- Sicherheitshinweise am Formular, Anleitung für ein eigenes Beleg-Postfach in der Dokumentation.
+- Die Import-Seite verweist für Postfächer nicht mehr auf die Home-Assistant-Konfiguration.
+
 ## 1.1.0
 - Sammlungswert auf der Startseite: Kaufpreise plus Schätzwerte für Versionen ohne Preis (eigenes Feld, `POST /api/schaetzpreise`)
 - Quellen-Zeile mit UHD Blu-ray, Blu-ray, DVD und VHS

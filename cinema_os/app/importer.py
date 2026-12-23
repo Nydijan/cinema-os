@@ -11,7 +11,7 @@ from datetime import date, datetime, timezone
 
 import httpx
 
-from .receipts import parse_message
+from .receipts import maybe_receipt, parse_message, read_mbox
 from .tmdb import TMDBError, clean_title, cut_in_title, is_box, poster_url, season_in_title, tv_queries, year_in_title
 
 log = logging.getLogger("cinema_os.import")
@@ -62,6 +62,35 @@ class Importer:
     # ---------- Belege verarbeiten ----------
     async def ingest(self, raw: bytes, source: str = "mail", mailbox: str = "") -> dict:
         mid, items = await asyncio.to_thread(parse_message, raw)     # CPU-Arbeit nicht im Event-Loop
+        return await self._ingest_parsed(mid, items, source, mailbox)
+
+    @staticmethod
+    def read_mailbox_file(f) -> tuple[int, list[tuple[str | None, list[dict]]]]:
+        """Exportierten Mailordner lesen: (Anzahl Mails, erkannte Belege). Andere Mails werden sofort verworfen."""
+        count, found = 0, []
+        for raw in read_mbox(f):
+            count += 1
+            if maybe_receipt(re.split(rb"\r?\n\r?\n", raw, maxsplit=1)[0] + b"\n\n"):
+                mid, items = parse_message(raw)
+                if items:
+                    found.append((mid, items))
+        return count, found
+
+    async def ingest_many(self, parsed: list) -> dict:
+        async with self.lock:
+            total = {"new": 0, "imported": 0}
+            for mid, items in parsed:
+                try:
+                    r = await self._ingest_parsed(mid, items, "upload", "")
+                except Exception:  # noqa: BLE001 – ein kaputter Beleg darf den Rest nicht aufhalten
+                    log.exception("Beleg aus Mailordner nicht übernommen")
+                    continue
+                total["new"] += r["new"]
+                total["imported"] += r["imported"]
+            self.on_change()
+            return total
+
+    async def _ingest_parsed(self, mid: str | None, items: list[dict], source: str, mailbox: str) -> dict:
         if mid and self.db.message_seen(mid):
             return {"skipped": 1, "new": 0, "imported": 0}
         stats = {"skipped": 0, "new": 0, "imported": 0}
@@ -261,10 +290,13 @@ class Importer:
                     uids.update(data[0].split())
             out = []
             for uid in sorted(uids, key=int):
-                typ, data = conn.uid("FETCH", uid, "(BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])")
-                header = data[0][1].decode(errors="ignore") if typ == "OK" and data and data[0] else ""
-                m = re.search(r"<[^>]+>", header)
-                if m and self.db.message_seen(m.group(0)):
+                typ, data = conn.uid("FETCH", uid, "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID)])")
+                head = data[0][1] if typ == "OK" and data and isinstance(data[0], tuple) else b""
+                if head and not maybe_receipt(head):        # z. B. Sicherheitsmails von Apple: Text nie laden
+                    continue
+                header = head.decode(errors="ignore")
+                m = re.search(r"^message-id:\s*(<[^>]+>)", header, re.I | re.M)
+                if m and self.db.message_seen(m.group(1)):
                     continue
                 typ, data = conn.uid("FETCH", uid, "(BODY.PEEK[])")
                 if typ == "OK" and data and isinstance(data[0], tuple):
@@ -276,11 +308,13 @@ class Importer:
             except Exception:  # noqa: BLE001
                 pass
 
-    async def sync(self) -> dict:
+    async def sync(self, boxes: list[dict] | None = None) -> dict:
+        """Gespeicherte Postfächer abrufen oder, mit `boxes`, einmalig ein nicht gespeichertes."""
         if self.lock.locked():
             return {"busy": True}
         async with self.lock:
-            boxes = [b for b in (self.settings.mailboxes if self.settings else []) if b.get("host")]
+            if boxes is None:
+                boxes = [b for b in (self.settings.mailboxes if self.settings else []) if b.get("host")]
             total = {"new": 0, "imported": 0, "errors": []}
             for box in boxes:
                 name = box.get("name") or box["username"]

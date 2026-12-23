@@ -19,13 +19,13 @@ from fastapi.templating import Jinja2Templates
 from . import __version__
 from .config import DATA_DIR, load_settings
 from .db import DIGITAL, KINDS, SOURCES, Database
-from .receipts import MAX_MAIL_BYTES
+from .receipts import MAX_MAIL_BYTES, is_mbox
 from . import ha, omdb, player, scan, vorschlag
 from .profiles import SICHT
 from .wishes import FORMATS, released
 from .importer import Importer, ha_notifier
 from .kino import ACTIVE, Kino
-from .mailboxes import MailboxError, MailboxStore
+from .mailboxes import MailboxError, MailboxStore, one_time
 from .mqtt import Publisher
 from .tmdb import TMDB, TMDBError, poster_url
 
@@ -1064,16 +1064,49 @@ async def import_sync(request: Request):
     return go(request, "/import?meldung=Abruf gestartet")
 
 
+@app.post("/import/einmal")
+async def import_once(request: Request, host: str = Form(...), port: str = Form("993"), username: str = Form(...),
+                      password: str = Form(""), folder: str = Form("INBOX")):
+    """Einmaliger Abruf: Die Zugangsdaten bleiben im Arbeitsspeicher und werden nirgends abgelegt."""
+    try:
+        box = one_time(host, port, username, password, folder)
+    except MailboxError as e:
+        return go(request, "/import?meldung=" + quote(str(e)))
+    if importer.lock.locked():
+        return go(request, "/import?meldung=Es läuft schon ein Import. Bitte danach noch einmal versuchen.")
+    asyncio.create_task(importer.sync([box]))
+    await asyncio.sleep(1.5)
+    return go(request, "/import?meldung=Einmaliger Abruf gestartet. Die Zugangsdaten werden nicht gespeichert.")
+
+
 @app.post("/import/dateien")
 async def import_files(request: Request, files: list[UploadFile]):
     new = imported = 0
+    mails, belege = 0, []
     for f in files[:500]:
+        start = await f.read(5)
+        await f.seek(0)
+        if is_mbox(f.filename or "", start):
+            n, found = await asyncio.to_thread(importer.read_mailbox_file, f.file)
+            mails += n
+            belege += found
+            continue
         # Über der Grenze liest der Parser die Mail ohnehin nicht; mehr als nötig nicht einlesen.
         r = await importer.ingest(await f.read(MAX_MAIL_BYTES + 1), source="upload")
         new += r["new"]
         imported += r["imported"]
+    if belege:
+        task = asyncio.create_task(importer.ingest_many(belege))
+        done, _ = await asyncio.wait({task}, timeout=15)
+        if not done:                                          # große Ordner laufen im Hintergrund weiter
+            return go(request, f"/import?meldung={len(belege)} Belege in {mails} Mails gefunden. "
+                               "Sie werden im Hintergrund eingelesen.")
+        r = task.result()
+        new += r["new"]
+        imported += r["imported"]
     changed()
-    return go(request, f"/import?meldung={new} neue Positionen, {imported} direkt übernommen")
+    prefix = f"{len(belege)} Belege in {mails} Mails gefunden: " if mails else ""
+    return go(request, f"/import?meldung={prefix}{new} neue Positionen, {imported} direkt übernommen")
 
 
 @app.post("/import/sammel")

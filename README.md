@@ -43,7 +43,7 @@ Was optional dazukommt (OMDb, Postfächer, Wiedergabegeräte, KI-Aufgabe), steht
 
 ## Datenschutz
 
-Cinema OS speichert keine Zugangsdaten zu Apple oder Amazon. Es liest Belege nur aus dem Postfach. Die Zugangsdaten für die Postfächer liegen ausschließlich im privaten Datenordner der App. API-Schlüssel trägst du in der Konfiguration der App ein.
+Cinema OS speichert keine Zugangsdaten zu Apple oder Amazon. Kaufbelege kannst du als Datei hochladen, ganz ohne Zugang zum Postfach, oder einmalig abrufen, ohne dass das Passwort gespeichert wird. Nur wenn du ein Postfach dauerhaft einrichtest, liegen dessen Zugangsdaten im privaten Datenordner der App. Mehr dazu in der [Dokumentation](cinema_os/DOCS.md#mail-import). API-Schlüssel trägst du in der Konfiguration der App ein.
 
 ## Entwicklung
 

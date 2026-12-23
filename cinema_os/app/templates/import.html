@@ -11,23 +11,47 @@
 
   <div class="import-top">
     <div class="panel">
-      <h2>Postfach</h2>
+      <h2>{{ "Postfach" if mailboxes else "Oder: aus dem Postfach abrufen" }}</h2>
       {% if mailboxes %}
         <p class="small">{% for b in mailboxes %}{{ b.name or b.username }}{{ ", " if not loop.last }}{% endfor %} ·
           letzter Abruf {{ last_sync|zeit }}{% if busy %} · <b>läuft gerade</b>{% endif %}</p>
         <form method="post" action="{{ base }}/import/abrufen"><button class="btn sm gold" {{ 'disabled' if busy }}>Jetzt abrufen</button></form>
       {% else %}
-        <p class="small muted">Noch kein Postfach eingerichtet. In Home Assistant: Einstellungen → Apps → Cinema OS → Konfiguration → Postfächer
-          (z. B. imap.web.de, Port 993, Ordner INBOX).</p>
+        <p class="small muted">Noch kein Postfach eingerichtet. Du kannst Belege einmalig abrufen, ohne dass das Passwort gespeichert wird.</p>
       {% endif %}
+      <details class="once"><summary>Einmalig abrufen, ohne zu speichern</summary>
+        <form method="post" action="{{ base }}/import/einmal" class="mailbox-form" autocomplete="off">
+          <input name="host" placeholder="IMAP-Server, z. B. imap.web.de" maxlength="253" required>
+          <input name="port" value="993" inputmode="numeric" maxlength="5" aria-label="Port" style="max-width:6em">
+          <input name="username" placeholder="Benutzer (Mailadresse)" maxlength="200" required>
+          <input name="password" type="password" placeholder="App-Passwort" maxlength="500" autocomplete="off" required>
+          <input name="folder" value="INBOX" maxlength="100" aria-label="Ordner" style="max-width:8em">
+          <button class="btn sm gold" {{ 'disabled' if busy }}>Einmalig abrufen</button>
+        </form></details>
+      <details class="hint"><summary>Was liest Cinema OS, und wie sicher ist das?</summary>
+        <ul class="small muted">
+          <li>Gesucht wird nur nach Mails von Apple, Prime Video und Amazon-Bestellungen. Bei Apple wird der Text nur geladen, wenn der Betreff nach Rechnung klingt. Mails werden nie verändert oder gelöscht.</li>
+          <li>Technisch öffnet ein Mail-Passwort trotzdem das <b>ganze Postfach</b>. Nimm deshalb ein App-Passwort deines Anbieters: Das kannst du jederzeit einzeln widerrufen.</li>
+          <li>Beim einmaligen Abruf wird das Passwort nicht gespeichert. Dauerhaft eingerichtete Postfächer liegen unverschlüsselt im Datenordner der App und damit auch in Home-Assistant-Backups.</li>
+          <li>Ganz ohne Zugang: Belege als Datei hochladen. Für den Dauerbetrieb am sichersten: ein eigenes Postfach, in das nur Kaufbelege umgeleitet werden.</li>
+        </ul></details>
+      <p class="small muted">Regelmäßig abrufen? Postfach dauerhaft einrichten unter <a href="{{ base }}/einstellungen#postfaecher">Setup → Postfächer</a>.</p>
     </div>
-    <div class="panel">
-      <h2>Belege hochladen</h2>
+    <div class="panel"{% if not mailboxes %} style="order:-1"{% endif %}>
+      <h2>Belege hochladen{% if not mailboxes %} <span class="small muted">· empfohlen</span>{% endif %}</h2>
+      <p class="small muted">Cinema OS braucht dafür keinen Zugang zu deinem Postfach.</p>
+      <details class="hint" {{ 'open' if not mailboxes }}><summary>So geht’s</summary>
+        <ol class="small muted">
+          <li>Im Postfach einen Ordner anlegen, z. B. „Filmkäufe“ (bei Gmail ein Label).</li>
+          <li>Alle Kaufbelege von Apple, Prime Video und Amazon dorthin verschieben.</li>
+          <li>Den Ordner als .mbox exportieren: in Apple Mail über „Postfach exportieren“, in Thunderbird mit dem Add-on „ImportExportTools NG“, bei Gmail über Google Takeout.</li>
+          <li>Die Datei hier hochladen. Später einfach wieder exportieren, Bekanntes wird übersprungen.</li>
+        </ol></details>
       <form method="post" action="{{ base }}/import/dateien" enctype="multipart/form-data" class="upload">
-        <input type="file" name="files" accept=".eml,message/rfc822" multiple required>
+        <input type="file" name="files" accept=".eml,.mbox,message/rfc822,application/mbox" multiple required>
         <button class="btn sm">Einlesen</button>
       </form>
-      <p class="small muted">.eml-Dateien, z. B. aus Thunderbird herausgezogen. Bereits bekannte Belege werden übersprungen.
+      <p class="small muted">Ein exportierter Mailordner (.mbox) oder einzelne Mails (.eml). Alles außer Kaufbelegen wird sofort verworfen, bereits bekannte Belege werden übersprungen.
         Mails liegen nie in der Fotogalerie – auf dem iPhone über „Dateien“ auswählen.</p>
       <p class="small" id="appnote" hidden>Die Home-Assistant-App öffnet keine Dateiauswahl.
         <a id="safari" target="_blank" rel="noopener" href="#">In Safari öffnen →</a></p>

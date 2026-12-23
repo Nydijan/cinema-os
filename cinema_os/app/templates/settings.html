@@ -31,7 +31,14 @@
     {% if postfach == 'gespeichert' %}<div class="notice">Postfach gespeichert.</div>
     {% elif postfach == 'entfernt' %}<div class="notice">Postfach entfernt.</div>
     {% elif postfach %}<div class="notice err">{{ postfach }}</div>{% endif %}
-    <p class="muted small">Die Zugangsdaten liegen nur im privaten Datenordner der App und werden nach dem Speichern nicht mehr angezeigt. Am besten ein App-Passwort des Mailanbieters verwenden. Cinema OS liest nur, es verändert keine Mails.</p>
+    <p class="muted small">Nur nötig, wenn Belege immer wieder abgerufen werden sollen. Für einen <a href="{{ base }}/import">einmaligen Abruf</a> muss nichts gespeichert werden.</p>
+    <details class="hint"><summary>Was liest Cinema OS, und wie sicher ist das?</summary>
+        <ul class="small muted">
+          <li>Gesucht wird nur nach Mails von Apple, Prime Video und Amazon-Bestellungen. Bei Apple wird der Text nur geladen, wenn der Betreff nach Rechnung klingt. Mails werden nie verändert oder gelöscht.</li>
+          <li>Technisch öffnet ein Mail-Passwort trotzdem das <b>ganze Postfach</b>. Nimm deshalb ein App-Passwort deines Anbieters: Das kannst du jederzeit einzeln widerrufen.</li>
+          <li>Beim einmaligen Abruf wird das Passwort nicht gespeichert. Dauerhaft eingerichtete Postfächer liegen unverschlüsselt im Datenordner der App und damit auch in Home-Assistant-Backups.</li>
+          <li>Ganz ohne Zugang: Belege als Datei hochladen. Für den Dauerbetrieb am sichersten: ein eigenes Postfach, in das nur Kaufbelege umgeleitet werden.</li>
+        </ul></details>
     {% for b in mailboxes %}
     <form method="post" action="{{ base }}/postfaecher/loeschen" class="mailbox-row">
       <strong>{{ b.name }}</strong>
@@ -45,9 +52,9 @@
       <input name="host" placeholder="IMAP-Server, z. B. imap.web.de" maxlength="253" required>
       <input name="port" value="993" inputmode="numeric" maxlength="5" style="max-width:6em">
       <input name="username" placeholder="Benutzer (Mailadresse)" maxlength="200" required>
-      <input name="password" type="password" placeholder="Passwort (leer = unverändert)" maxlength="500" autocomplete="new-password">
+      <input name="password" type="password" placeholder="App-Passwort (leer = unverändert)" maxlength="500" autocomplete="new-password">
       <input name="folder" value="INBOX" maxlength="100" style="max-width:8em">
-      <button class="btn sm gold">Speichern</button>
+      <button class="btn sm gold">Dauerhaft speichern</button>
     </form>
     <p class="muted small">Gleicher Anzeigename ändert ein bestehendes Postfach.</p>
   </div>

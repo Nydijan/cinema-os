@@ -271,12 +271,54 @@ def auth_failed(msg: EmailMessage) -> bool:
     return bool(re.search(r"\bdmarc=(?:fail|permerror)\b", results))
 
 
+def apple_receipt_subject(subject: str) -> bool:
+    return any(w in subject.lower() for w in ("rechnung", "receipt", "beleg"))
+
+
+def maybe_receipt(head: bytes) -> bool:
+    """Entscheidet allein anhand der Kopfzeilen, ob sich das Laden des Mailtextes lohnt."""
+    try:
+        msg = email.message_from_bytes(head, policy=policy.default)
+        local, domain = sender(msg)
+        if from_domain(domain, "apple.com"):
+            return apple_receipt_subject(str(msg["subject"] or ""))
+        return from_domain(domain, "primevideo.com") or from_domain(domain, *AMAZON_DOMAINS)
+    except (AttributeError, IndexError, LookupError, UnicodeError, ValueError):
+        return False
+
+
+MBOX_FROM = re.compile(rb"From (?:\s*$|.*\d\d:\d\d)")
+
+
+def is_mbox(name: str, start: bytes) -> bool:
+    return name.lower().endswith(".mbox") or start.startswith(b"From ")
+
+
+def read_mbox(f):
+    """Mails eines exportierten Mailordners nacheinander liefern, ohne die Datei ganz in den Speicher zu laden.
+
+    Zu große Mails werden abgeschnitten (parse_message verwirft sie dann)."""
+    buf, size, blank, started = [], 0, True, False
+    while line := f.readline(MAX_MAIL_BYTES):
+        if blank and line.startswith(b"From ") and MBOX_FROM.match(line):
+            if buf:
+                yield b"".join(buf)
+            buf, size, blank, started = [], 0, False, True
+            continue
+        blank = not line.strip()
+        if started and size <= MAX_MAIL_BYTES:
+            buf.append(line[1:] if re.match(rb">+From ", line) else line)
+            size += len(line)
+    if buf:
+        yield b"".join(buf)
+
+
 def detect(msg: EmailMessage) -> str | None:
     local, domain = sender(msg)
     if not domain or auth_failed(msg):
         return None
     subj = (msg["subject"] or "").lower()
-    if from_domain(domain, "apple.com") and ("rechnung" in subj or "receipt" in subj or "beleg" in subj):
+    if from_domain(domain, "apple.com") and apple_receipt_subject(subj):
         return "apple"
     if from_domain(domain, "primevideo.com") or (
             from_domain(domain, *AMAZON_DOMAINS) and "prime video" in _body(msg, "plain")[:4000].lower()):

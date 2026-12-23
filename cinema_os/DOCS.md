@@ -62,17 +62,55 @@ Filmdaten und Bilder stammen von TMDB. Dieses Produkt nutzt die TMDB-API, ist ab
 
 ## Mail-Import
 
-Cinema OS liest Kaufbelege aus deinem Postfach und trägt die Filme ein:
+Cinema OS liest deine Kaufbelege und trägt die Filme ein:
 
 - **Apple** (Rechnungen von apple.com): Käufe und Leihfilme werden direkt übernommen.
 - **Prime Video** (primevideo.com): Amazon nennt nicht, ob gekauft oder geliehen. Diese Filme landen in der Prüfliste.
 - **Amazon-Bestellungen** (bestellbestaetigung@amazon.de): Blu-rays, 4K UHDs und DVDs werden erkannt, andere Artikel übersprungen.
 
-Postfach eintragen in Cinema OS unter **Setup → Postfächer**: Anzeigename, IMAP-Server (z. B. `imap.web.de`), Port 993, Benutzer, Passwort und Ordner (`INBOX`). Die Zugangsdaten liegen nur im privaten Datenordner der App und werden nach dem Speichern nicht mehr angezeigt. Am besten ein App-Passwort des Mailanbieters verwenden.
+### Empfohlen: Ordner exportieren und hochladen
+
+So braucht Cinema OS keinen Zugang zu deinem Postfach:
+
+1. Im Postfach einen Ordner anlegen, z. B. „Filmkäufe“ (bei Gmail ein Label).
+2. Alle Kaufbelege von Apple, Prime Video und Amazon dorthin verschieben. Ein Filter kann das für neue Mails übernehmen.
+3. Den Ordner als `.mbox` exportieren:
+   - **Apple Mail (Mac):** Postfach → Postfach exportieren. In dem exportierten Paket liegt die Datei `mbox`, diese hochladen.
+   - **Thunderbird:** mit dem Add-on „ImportExportTools NG“. Das geht mit jedem Anbieter, den Thunderbird abruft, z. B. web.de und GMX.
+   - **Gmail:** Google Takeout, dort bei Gmail nur dieses Label auswählen. Das ZIP vorher entpacken.
+4. Die Datei unter **Import → Belege hochladen** einlesen.
+
+Für neue Käufe den Ordner einfach wieder exportieren, bekannte Belege werden übersprungen. Einzelne Mails gehen auch als `.eml`. Alles außer Kaufbelegen wird sofort verworfen.
+
+### Weitere Möglichkeiten
+
+- **Einmalig abrufen:** Unter **Import** IMAP-Server, Benutzer und Passwort eingeben. Die Zugangsdaten bleiben nur während des Abrufs im Arbeitsspeicher.
+- **Postfach dauerhaft einrichten:** Unter **Setup → Postfächer**, für regelmäßige Abrufe.
+
+Server und Port nennt der Mailanbieter (z. B. `imap.web.de`, Port 993), der Ordner ist meist `INBOX`. Bei web.de und GMX muss der IMAP-Zugriff in den Postfach-Einstellungen eingeschaltet sein.
+
+### Wie sicher ist das?
+
+- Cinema OS öffnet den Ordner nur lesend. Es verändert, verschiebt oder markiert keine Mails.
+- Gesucht wird nur nach Mails von Apple, Prime Video und Amazon-Bestellungen. Zuerst werden Absender, Betreff und Nachrichten-ID gelesen. Der Text von Apple-Mails wird nur geladen, wenn der Betreff nach einer Rechnung klingt.
+- **Ein Mail-Passwort öffnet technisch trotzdem das ganze Postfach.** IMAP kennt keine Beschränkung auf bestimmte Absender. Verwende deshalb ein App-Passwort deines Anbieters. Auch das gibt meist das ganze Postfach frei, lässt sich aber einzeln widerrufen.
+- Dauerhaft gespeicherte Zugangsdaten liegen unverschlüsselt im privaten Datenordner der App (`mailboxes.json`) und damit auch in Home-Assistant-Backups. Backups also verschlüsseln und nicht weitergeben.
+- Rufst du Home Assistant über `http://` auf, geht das Passwort beim Eintippen unverschlüsselt durch dein Heimnetz.
+
+### Eigenes Postfach nur für Belege
+
+Für den Dauerbetrieb die sicherste Lösung, denn Cinema OS sieht dein Hauptpostfach dann gar nicht:
+
+1. Ein zweites, kostenloses Postfach mit IMAP-Zugang anlegen, mit eigenem Passwort.
+2. Im Hauptpostfach Filter anlegen, die Mails von `primevideo.com`, `email.apple.com` (Betreff „Rechnung“) sowie `bestellbestaetigung@amazon.de` und `auto-confirm@amazon.de` automatisch dorthin weiterleiten.
+3. Nur das zweite Postfach in Cinema OS einrichten.
+
+Wichtig: Der ursprüngliche Absender muss erhalten bleiben (oft „Umleiten“ genannt, bei Gmail-Filtern Standard). Bei einer Weiterleitung mit „WG:“ oder „Fwd:“ steht deine eigene Adresse als Absender da, solche Mails erkennt Cinema OS nicht. Ältere Belege einmalig per Datei oder einmaligem Abruf einlesen.
 
 Ältere Versionen haben die Postfächer in der App-Konfiguration von Home Assistant gespeichert. Dort sind sie für Admins und Verwaltungswerkzeuge im Klartext lesbar. Cinema OS übernimmt sie beim ersten Start automatisch; danach die Einträge in der Konfiguration löschen.
 
-Bei web.de und GMX muss der IMAP-Zugriff in den Postfach-Einstellungen eingeschaltet sein. Cinema OS liest nur, es verändert, verschiebt oder markiert keine Mails.
+### Zeitraum und Takt
+
 `mail_since` legt fest, ab welchem Datum Belege gelesen werden. Mails werden standardmäßig nur abgerufen, wenn du in der Prüfliste auf „Abrufen“ klickst. Wer einen festen Takt möchte, trägt bei `mail_interval` den Abstand in Minuten ein (mindestens 10, `0` = nur auf Knopfdruck).
 
 ## Abspielen

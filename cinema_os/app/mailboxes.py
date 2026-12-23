@@ -22,6 +22,31 @@ def _clean(value, limit: int) -> str:
     return str(value or "").strip()[:limit]
 
 
+def check(host: str, port, username: str, folder: str) -> dict:
+    """Eingaben prüfen und bereinigen (ohne Passwort, ohne zu speichern)."""
+    host, username = _clean(host, 253).lower(), _clean(username, 200)
+    folder = _clean(folder, 100) or "INBOX"
+    if not HOST_RE.fullmatch(host):
+        raise MailboxError("Bitte einen gültigen IMAP-Server angeben, z. B. imap.web.de.")
+    if not username:
+        raise MailboxError("Bitte den Benutzer (Mailadresse) angeben.")
+    try:
+        port = int(port or 993)
+    except (TypeError, ValueError):
+        raise MailboxError("Der Port muss eine Zahl sein.") from None
+    if not 1 <= port <= 65535:
+        raise MailboxError("Der Port muss zwischen 1 und 65535 liegen.")
+    return {"host": host, "port": port, "username": username, "folder": folder}
+
+
+def one_time(host: str, port, username: str, password: str, folder: str) -> dict:
+    """Postfach für einen einzelnen Abruf. Wird nur im Arbeitsspeicher gehalten."""
+    box = check(host, port, username, folder)
+    if not password:
+        raise MailboxError("Bitte das Passwort angeben.")
+    return {"name": "Einmaliger Abruf", **box, "password": str(password)[:500]}
+
+
 class MailboxStore:
     def __init__(self, path: Path):
         self.path = Path(path)
@@ -51,19 +76,8 @@ class MailboxStore:
 
     def save(self, name: str, host: str, port, username: str, password: str, folder: str) -> list[dict]:
         """Neues Postfach anlegen oder bestehendes (gleicher Name) ändern. Leeres Passwort = altes behalten."""
-        host, username = _clean(host, 253).lower(), _clean(username, 200)
-        name = _clean(name, 60) or username
-        folder = _clean(folder, 100) or "INBOX"
-        if not HOST_RE.fullmatch(host):
-            raise MailboxError("Bitte einen gültigen IMAP-Server angeben, z. B. imap.web.de.")
-        if not username:
-            raise MailboxError("Bitte den Benutzer (Mailadresse) angeben.")
-        try:
-            port = int(port or 993)
-        except (TypeError, ValueError):
-            raise MailboxError("Der Port muss eine Zahl sein.") from None
-        if not 1 <= port <= 65535:
-            raise MailboxError("Der Port muss zwischen 1 und 65535 liegen.")
+        entry = check(host, port, username, folder)
+        name = _clean(name, 60) or entry["username"]
         boxes = self.load()
         old = next((b for b in boxes if b.get("name") == name), None)
         password = str(password or "")[:500]
@@ -71,8 +85,7 @@ class MailboxStore:
             if not old:
                 raise MailboxError("Für ein neues Postfach ist ein Passwort nötig.")
             password = old.get("password", "")
-        entry = {"name": name, "host": host, "port": port, "username": username,
-                 "password": password, "folder": folder}
+        entry = {"name": name, **entry, "password": password}
         boxes = [b for b in boxes if b.get("name") != name] + [entry]
         self._save(boxes)
         return boxes

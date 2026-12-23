@@ -1,5 +1,5 @@
 name: Cinema OS
-version: "1.1.0"
+version: "1.2.0"
 slug: cinema_os
 description: Filmsammlung und Heimkino für Home Assistant
 url: https://github.com/Nydijan/cinema-os
@@ -11,6 +11,7 @@ startup: application
 boot: auto
 ingress: true
 ingress_port: 8099
+ingress_stream: true
 panel_icon: mdi:movie-open-play
 panel_title: Cinema OS
 panel_admin: false

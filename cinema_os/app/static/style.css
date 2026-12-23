@@ -563,3 +563,6 @@ body:has(.kinobar) main { padding-bottom: 130px; } body:has(.kinobar) #toast { b
 .quelle b { color: #e8b04a; }
 .quelle.wert { margin-left: auto; border-color: rgba(232,176,74,.5); }
 .zaehler { display: inline-flex; align-items: center; gap: 6px; }
+/* Import: einmaliger Abruf und Sicherheitshinweis */
+.once, .hint { margin: 12px 0; }
+.hint ul, .hint ol { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
