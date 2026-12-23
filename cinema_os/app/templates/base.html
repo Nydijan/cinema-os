@@ -6,6 +6,15 @@
   <title>{% block title %}Cinema OS{% endblock %}</title>
   <link rel="stylesheet" href="{{ base }}/static/style.css?v={{ version }}">
   <script src="{{ base }}/static/htmx.min.js"></script>
+<script>
+// Home-Assistant-App (iOS/Android): Dateiauswahl und Kamera gehen dort oft nicht, deshalb Hinweis einblenden.
+window.inCompanionApp = /Home ?Assistant/i.test(navigator.userAgent);
+if (window.inCompanionApp) document.addEventListener("DOMContentLoaded", function () {
+  let ziel = location.href;
+  try { ziel = window.top.location.href; } catch (e) {}
+  document.querySelectorAll(".appnote").forEach(function (n) { n.hidden = false; n.querySelector("a").href = ziel; });
+});
+</script>
 </head>
 <body>
 <div class="shell">

@@ -51,6 +51,7 @@
 
     <h3>Titelbild</h3>
     <p class="muted small">Hochformat wie ein Filmplakat (2 : 3, z. B. 1000 × 1500 Pixel). JPG, PNG oder WebP, höchstens 10 MB.{% if not r.cover %} Ohne eigenes Bild zeigt Cinema OS {{ 'das TMDB-Plakat bzw. ' if r.kind == 'tmdb' }}die Plakate der ersten Teile.{% endif %}</p>
+    {% include "_appnote.html" %}
     <div class="row-forms">
       <form method="post" action="{{ base }}/reihe/{{ r.id }}/titelbild" enctype="multipart/form-data" class="inline">
         <input type="file" name="file" accept="image/jpeg,image/png,image/webp" required>

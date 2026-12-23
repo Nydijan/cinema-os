@@ -566,3 +566,6 @@ body:has(.kinobar) main { padding-bottom: 130px; } body:has(.kinobar) #toast { b
 /* Import: einmaliger Abruf und Sicherheitshinweis */
 .once, .hint { margin: 12px 0; }
 .hint ul, .hint ol { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.appnote { margin: 12px 0; }
+.appnote[hidden] { display: none; }
+.appnote .btn { margin: 8px 0 0; display: inline-flex; }

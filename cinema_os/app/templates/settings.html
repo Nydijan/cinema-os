@@ -191,6 +191,7 @@
     <div class="actions">
       <a class="btn gold" href="{{ base }}/export.json">Export herunterladen</a>
     </div>
+    {% include "_appnote.html" %}
     <form method="post" action="{{ base }}/import" enctype="multipart/form-data" class="actions">
       <input type="file" name="file" accept="application/json" required>
       <button class="btn">Export einspielen</button>

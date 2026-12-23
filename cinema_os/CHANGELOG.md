@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.2
+
+- Hinweis für die Home-Assistant-App (Companion App) überall, wo Dateien oder Kamera gebraucht werden: Import, Regalfoto, Barcode-Scan, eigenes Titelbild und Datensicherung. Mit Knopf „Im Browser öffnen“.
+- Der Barcode-Scan verweist in der Home-Assistant-App nicht mehr auf „Foto vom Barcode“.
+
 ## 1.2.1
 
 - Postfach-Zugangsdaten sind nicht mehr Teil der Home-Assistant-Backups. Nach einer Wiederherstellung zeigt Cinema OS an, welche Postfächer neu eingetragen werden müssen.

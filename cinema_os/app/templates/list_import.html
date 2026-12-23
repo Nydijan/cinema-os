@@ -11,6 +11,7 @@
 
   <div class="panel">
     <h2>Regalfoto</h2>
+    {% include "_appnote.html" %}
     <div class="cam" id="cam" hidden>
       <video id="camv" playsinline muted></video>
       <div class="cam-bar">
@@ -25,10 +26,6 @@
         <input type="file" name="files" accept="image/*" multiple>
         <button class="btn" id="readbtn">Titel lesen</button>
       </form>
-    </div>
-    <div class="notice" id="appnote" hidden style="margin-top:12px">
-      Die Home-Assistant-App öffnet keine Dateiauswahl. Nimm das Foto mit „Kamera öffnen“ auf – oder öffne Cinema OS in Safari.
-      <a class="btn sm" id="safari" target="_blank" rel="noopener" href="#" style="margin-left:6px">In Safari öffnen</a>
     </div>
     <p class="small muted">Rücken gerade und scharf, eine Regalreihe pro Foto, bis zu 6 Fotos auf einmal. Ausgelesen wird über die
       KI-Aufgabe in Home Assistant (Setup → Wiedergabe → Erfassung). Das Foto wird danach gelöscht.</p>
@@ -54,23 +51,18 @@
   const shots = [], box = document.getElementById("shots"), cam = document.getElementById("cam"), v = document.getElementById("camv");
   const form = document.getElementById("photoform"), read = document.getElementById("readbtn");
   let stream = null;
-  if (/Home Assistant|HomeAssistant/i.test(navigator.userAgent)) {
-    document.getElementById("appnote").hidden = false;
-    try { document.getElementById("safari").href = window.top.location.href; } catch (e) { document.getElementById("safari").href = location.href; }
-  }
   function busy() { read.disabled = true; read.textContent = "Wird gelesen … (bis 1 Min.)"; }
   async function open() {
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 3840 }, height: { ideal: 2160 } } });
       v.srcObject = stream; await v.play(); cam.hidden = false; cam.scrollIntoView({ behavior: "smooth" });
     } catch (e) {
-      alert("Kamera nicht verfügbar (" + (e.name || e) + "). Bitte „In Safari öffnen“ nutzen.");
-      document.getElementById("appnote").hidden = false;
+      alert("Kamera nicht verfügbar (" + (e.name || e) + "). In der Home-Assistant-App hilft es, Cinema OS im Browser zu öffnen.");
     }
   }
   function close() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; cam.hidden = true; }
   document.getElementById("camopen").onclick = () => (window.isSecureContext && navigator.mediaDevices) ? open()
-    : alert("Die Kamera braucht eine HTTPS-Verbindung.");
+    : alert("Die Kamera braucht eine HTTPS-Verbindung. Ohne HTTPS bitte im Browser ein Foto über die Dateiauswahl hochladen.");
   document.getElementById("camclose").onclick = close;
   document.getElementById("snap").onclick = () => {
     if (shots.length >= 6) { alert("Höchstens 6 Fotos auf einmal."); return; }

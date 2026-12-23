@@ -78,7 +78,7 @@ So braucht Cinema OS keinen Zugang zu deinem Postfach:
    - **Apple Mail (Mac):** Postfach → Postfach exportieren. In dem exportierten Paket liegt die Datei `mbox`, diese hochladen.
    - **Thunderbird:** mit dem Add-on „ImportExportTools NG“. Das geht mit jedem Anbieter, den Thunderbird abruft, z. B. web.de und GMX.
    - **Gmail:** Google Takeout, dort bei Gmail nur dieses Label auswählen. Das ZIP vorher entpacken.
-4. Die Datei unter **Import → Belege hochladen** einlesen.
+4. Die Datei unter **Import → Belege hochladen** einlesen. Auf dem Handy im Browser, nicht in der Home-Assistant-App: Deren Dateiauswahl öffnet sich oft nicht.
 
 Für neue Käufe den Ordner einfach wieder exportieren, bekannte Belege werden übersprungen. Einzelne Mails gehen auch als `.eml`. Alles außer Kaufbelegen wird sofort verworfen.
 
@@ -122,6 +122,8 @@ Bei Prime wird die Profilauswahl auf Wunsch automatisch bestätigt. Für Discs s
 Disc-Eingang. Die Geräte wählst du unter Setup → Wiedergabe; ohne Auswahl schlägt Cinema OS passende Geräte vor.
 
 ## Discs erfassen
+
+> **Hinweis:** In der Home-Assistant-App (Companion App) auf dem Handy funktionieren Dateiauswahl und Kamera oft nicht. Öffne Home Assistant zum Hochladen, Fotografieren und Scannen im Browser, z. B. in Safari oder Chrome. Cinema OS zeigt den Hinweis dort auch selbst an.
 
 - **Barcode scannen:** Hinzufügen → Barcode scannen. Die Live-Kamera braucht HTTPS; ohne HTTPS geht „Foto vom Barcode“.
 - **Regalfoto oder Liste:** Fotos werden über eine KI-Aufgabe (ai_task) in Home Assistant gelesen. Die Titel kannst du

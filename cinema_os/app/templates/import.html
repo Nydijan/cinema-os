@@ -48,16 +48,13 @@
           <li>Den Ordner als .mbox exportieren: in Apple Mail über „Postfach exportieren“, in Thunderbird mit dem Add-on „ImportExportTools NG“, bei Gmail über Google Takeout.</li>
           <li>Die Datei hier hochladen. Später einfach wieder exportieren, Bekanntes wird übersprungen.</li>
         </ol></details>
+      {% include "_appnote.html" %}
       <form method="post" action="{{ base }}/import/dateien" enctype="multipart/form-data" class="upload">
         <input type="file" name="files" accept=".eml,.mbox,message/rfc822,application/mbox" multiple required>
         <button class="btn sm">Einlesen</button>
       </form>
       <p class="small muted">Ein exportierter Mailordner (.mbox) oder einzelne Mails (.eml). Alles außer Kaufbelegen wird sofort verworfen, bereits bekannte Belege werden übersprungen.
         Mails liegen nie in der Fotogalerie – auf dem iPhone über „Dateien“ auswählen.</p>
-      <p class="small" id="appnote" hidden>Die Home-Assistant-App öffnet keine Dateiauswahl.
-        <a id="safari" target="_blank" rel="noopener" href="#">In Safari öffnen →</a></p>
-      <script>if (/Home Assistant|HomeAssistant/i.test(navigator.userAgent)) { document.getElementById("appnote").hidden = false;
-        try { document.getElementById("safari").href = window.top.location.href; } catch (e) { document.getElementById("safari").href = location.href; } }</script>
       <p class="small"><a href="{{ base }}/import/liste">Regalfoto oder Titelliste →</a> · <a href="{{ base }}/scannen">Barcode scannen →</a></p>
     </div>
   </div>

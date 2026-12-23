@@ -4,6 +4,7 @@
 <div class="wrap scan-wrap">
   <a class="muted small" href="{{ base }}/hinzufuegen">← Hinzufügen</a>
   <h1>Barcode scannen</h1>
+  {% include "_appnote.html" %}
   <div class="scanner" id="scanner">
     <video id="cam" playsinline muted></video>
     <div class="frame"></div>
@@ -30,6 +31,7 @@
   const hint = document.getElementById("hint"), video = document.getElementById("cam");
   const reader = new ZXing.BrowserMultiFormatReader(new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS,
     [ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.UPC_E]]]));
+  const instead = window.inCompanionApp ? "Öffne Cinema OS im Browser oder tippe den Barcode ein." : "Nimm stattdessen „Foto vom Barcode“.";
   let last = "", lastAt = 0, running = false;
   function found(code) {
     const now = Date.now();
@@ -43,7 +45,7 @@
   document.getElementById("start").addEventListener("click", async function () {
     if (running) { reader.reset(); running = false; this.textContent = "Kamera starten"; document.getElementById("scanner").classList.remove("live"); return; }
     if (!window.isSecureContext || !navigator.mediaDevices) {
-      hint.textContent = "Die Live-Kamera braucht eine HTTPS-Verbindung. Nimm stattdessen „Foto vom Barcode“."; return;
+      hint.textContent = "Die Live-Kamera braucht eine HTTPS-Verbindung. " + instead; return;
     }
     try {
       running = true; this.textContent = "Kamera stoppen";
@@ -52,7 +54,7 @@
       await reader.decodeFromConstraints({ video: { facingMode: "environment" } }, video, (res) => { if (res) found(res.getText()); });
     } catch (e) {
       running = false; this.textContent = "Kamera starten";
-      hint.textContent = "Kamera nicht verfügbar (" + (e.name || e) + "). Nimm „Foto vom Barcode“.";
+      hint.textContent = "Kamera nicht verfügbar (" + (e.name || e) + "). " + instead;
     }
   });
   document.getElementById("photo").addEventListener("change", async function () {

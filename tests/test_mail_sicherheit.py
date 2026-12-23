@@ -149,3 +149,12 @@ def test_backup_excludes_credentials_and_restore_shows_hint(client, tmp_path):  
     client.post("/postfaecher/vergessen")
     assert "Zugangsdaten fehlen" not in client.get("/einstellungen").text
     assert client.main.missing_mailboxes() == []
+
+
+def test_every_upload_page_has_companion_app_hint():
+    from pathlib import Path
+    tpl = Path(__file__).parent.parent / "cinema_os/app/templates"
+    pages = [p for p in tpl.glob("*.html") if 'type="file"' in p.read_text() or "getUserMedia" in p.read_text()]
+    assert len(pages) >= 5
+    for p in pages:
+        assert '_appnote.html' in p.read_text(), p.name
