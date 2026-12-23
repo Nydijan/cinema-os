@@ -28,6 +28,10 @@
     {% if legacy_mailboxes %}
       <div class="notice err">Deine Postfach-Zugangsdaten stehen noch in der App-Konfiguration von Home Assistant und sind dort im Klartext lesbar. Sie wurden hierher übernommen. Bitte unter Einstellungen → Apps → Cinema OS → Konfiguration bei „Postfächer“ alle Einträge löschen und speichern.</div>
     {% endif %}
+    {% if missing_mailboxes %}
+      <form method="post" action="{{ base }}/postfaecher/vergessen" class="notice err">Zugangsdaten fehlen für: <b>{{ missing_mailboxes|join(", ") }}</b>. Nach einer Wiederherstellung ist das normal, denn Backups enthalten sie nicht. Bitte unten mit demselben Anzeigenamen neu eintragen.
+        <button class="btn sm">Nicht mehr nötig</button></form>
+    {% endif %}
     {% if postfach == 'gespeichert' %}<div class="notice">Postfach gespeichert.</div>
     {% elif postfach == 'entfernt' %}<div class="notice">Postfach entfernt.</div>
     {% elif postfach %}<div class="notice err">{{ postfach }}</div>{% endif %}
@@ -36,7 +40,7 @@
         <ul class="small muted">
           <li>Gesucht wird nur nach Mails von Apple, Prime Video und Amazon-Bestellungen. Bei Apple wird der Text nur geladen, wenn der Betreff nach Rechnung klingt. Mails werden nie verändert oder gelöscht.</li>
           <li>Technisch öffnet ein Mail-Passwort trotzdem das <b>ganze Postfach</b>. Nimm deshalb ein App-Passwort deines Anbieters: Das kannst du jederzeit einzeln widerrufen.</li>
-          <li>Beim einmaligen Abruf wird das Passwort nicht gespeichert. Dauerhaft eingerichtete Postfächer liegen unverschlüsselt im Datenordner der App und damit auch in Home-Assistant-Backups.</li>
+          <li>Beim einmaligen Abruf wird das Passwort nicht gespeichert. Dauerhaft eingerichtete Postfächer liegen unverschlüsselt im Datenordner der App. In Backups sind sie nicht enthalten: Nach einer Wiederherstellung trägst du sie neu ein.</li>
           <li>Ganz ohne Zugang: Belege als Datei hochladen. Für den Dauerbetrieb am sichersten: ein eigenes Postfach, in das nur Kaufbelege umgeleitet werden.</li>
         </ul></details>
     {% for b in mailboxes %}
@@ -56,7 +60,7 @@
       <input name="folder" value="INBOX" maxlength="100" style="max-width:8em">
       <button class="btn sm gold">Dauerhaft speichern</button>
     </form>
-    <p class="muted small">Gleicher Anzeigename ändert ein bestehendes Postfach.</p>
+    <p class="muted small">Gleicher Anzeigename ändert ein bestehendes Postfach. Zugangsdaten werden nicht mitgesichert und müssen nach einer Wiederherstellung neu eingetragen werden.</p>
   </div>
 
   {% if meldung %}<div class="notice" style="margin-top:18px">{{ meldung }}</div>{% endif %}
@@ -183,7 +187,7 @@
 
   <div class="panel">
     <h2>Datensicherung</h2>
-    <p class="muted">Die Datenbank ist Teil jedes Home-Assistant-Backups. Zusätzlich kannst du die Sammlung als Datei sichern.</p>
+    <p class="muted">Die Datenbank ist Teil jedes Home-Assistant-Backups. Postfach-Zugangsdaten sind es nicht, sie müssen nach einer Wiederherstellung neu eingetragen werden. Zusätzlich kannst du die Sammlung als Datei sichern.</p>
     <div class="actions">
       <a class="btn gold" href="{{ base }}/export.json">Export herunterladen</a>
     </div>

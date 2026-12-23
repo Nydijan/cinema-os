@@ -54,7 +54,7 @@ Startest du einen Film aus Cinema OS, begleitet die App ihn bis zum Ende. Unter 
 
 ## Datensicherung
 
-Die Datenbank liegt in `/data` und ist in jedem Home-Assistant-Backup enthalten. Unter **Setup** gibt es zusätzlich einen Export als JSON-Datei, der sich wieder einspielen lässt.
+Die Datenbank liegt in `/data` und ist in jedem Home-Assistant-Backup enthalten. Postfach-Zugangsdaten sind davon ausgenommen. Unter **Setup** gibt es zusätzlich einen Export als JSON-Datei, der sich wieder einspielen lässt.
 
 ## Datenquelle
 
@@ -94,7 +94,8 @@ Server und Port nennt der Mailanbieter (z. B. `imap.web.de`, Port 993), der Ordn
 - Cinema OS öffnet den Ordner nur lesend. Es verändert, verschiebt oder markiert keine Mails.
 - Gesucht wird nur nach Mails von Apple, Prime Video und Amazon-Bestellungen. Zuerst werden Absender, Betreff und Nachrichten-ID gelesen. Der Text von Apple-Mails wird nur geladen, wenn der Betreff nach einer Rechnung klingt.
 - **Ein Mail-Passwort öffnet technisch trotzdem das ganze Postfach.** IMAP kennt keine Beschränkung auf bestimmte Absender. Verwende deshalb ein App-Passwort deines Anbieters. Auch das gibt meist das ganze Postfach frei, lässt sich aber einzeln widerrufen.
-- Dauerhaft gespeicherte Zugangsdaten liegen unverschlüsselt im privaten Datenordner der App (`mailboxes.json`) und damit auch in Home-Assistant-Backups. Backups also verschlüsseln und nicht weitergeben.
+- Dauerhaft gespeicherte Zugangsdaten liegen unverschlüsselt im privaten Datenordner der App (`mailboxes.json`). **Backups enthalten sie nicht.** Nach einer Wiederherstellung zeigt Cinema OS an, welche Postfächer fehlen, und du trägst sie neu ein.
+- Backups, die mit Version 1.2.0 oder älter erstellt wurden, enthalten die Zugangsdaten noch. Solche Backups löschen oder das Passwort beim Mailanbieter ändern.
 - Rufst du Home Assistant über `http://` auf, geht das Passwort beim Eintippen unverschlüsselt durch dein Heimnetz.
 
 ### Eigenes Postfach nur für Belege

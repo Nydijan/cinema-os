@@ -126,3 +126,26 @@ def test_pages_explain_access(client):  # noqa: F811
     page = client.get("/import").text
     assert "ganze Postfach" in page and "Setup → Postfächer" in page and "Konfiguration → Postfächer" not in page
     assert "ganze Postfach" in client.get("/einstellungen").text
+
+
+def test_backup_excludes_credentials_and_restore_shows_hint(client, tmp_path):  # noqa: F811
+    from pathlib import Path, PurePath
+    import yaml
+    cfg = yaml.safe_load((Path(__file__).parent.parent / "cinema_os/config.yaml").read_text())
+    data = PurePath("/data/addons/data/x_cinema_os")          # so prüft der Supervisor
+    hit = lambda n: any((data / n).match(e) for e in cfg["backup_exclude"])  # noqa: E731
+    assert hit("mailboxes.json") and hit(".mailboxes-ab12") and not hit("cinema_os.db")
+
+    for n in ("privat", "alt"):
+        client.post("/postfaecher", data={"name": n, "host": "imap.example.org", "username": "ich@example.org",
+                                          "password": GEHEIM})
+    assert "Zugangsdaten fehlen" not in client.get("/import").text
+    assert GEHEIM.encode() not in b"".join(p.read_bytes() for p in tmp_path.glob("cinema_os.db*"))
+    (tmp_path / "mailboxes.json").unlink()                     # Wiederherstellung ohne Zugangsdaten
+    assert "Zugangsdaten fehlen für: alt, privat" in client.get("/import").text
+    client.post("/postfaecher", data={"name": "privat", "host": "imap.example.org", "username": "ich@example.org",
+                                      "password": GEHEIM})
+    assert "Zugangsdaten fehlen für: alt." in client.get("/import").text
+    client.post("/postfaecher/vergessen")
+    assert "Zugangsdaten fehlen" not in client.get("/einstellungen").text
+    assert client.main.missing_mailboxes() == []

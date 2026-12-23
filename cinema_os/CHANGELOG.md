@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.1
+
+- Postfach-Zugangsdaten sind nicht mehr Teil der Home-Assistant-Backups. Nach einer Wiederherstellung zeigt Cinema OS an, welche Postfächer neu eingetragen werden müssen.
+- Ältere Backups enthalten die Zugangsdaten noch: löschen oder das Passwort beim Mailanbieter ändern.
+
 ## 1.2.0
 
 - Mail-Import: Belege lassen sich einmalig abrufen, ohne dass das Passwort gespeichert wird.

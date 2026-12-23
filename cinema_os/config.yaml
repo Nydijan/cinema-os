@@ -1,5 +1,5 @@
 name: Cinema OS
-version: "1.2.0"
+version: "1.2.1"
 slug: cinema_os
 description: Filmsammlung und Heimkino für Home Assistant
 url: https://github.com/Nydijan/cinema-os
@@ -22,6 +22,9 @@ map:
 services:
   - mqtt:want
 backup: hot
+backup_exclude:          # Postfach-Passwörter gehören nicht ins Backup
+  - mailboxes.json
+  - .mailboxes-*
 options:
   tmdb_token: ""
   language: de-DE

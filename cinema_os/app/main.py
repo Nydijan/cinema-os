@@ -110,6 +110,26 @@ if mailbox_store.migrate(settings.mailboxes):
     logging.getLogger("cinema_os").info("Postfächer aus der App-Konfiguration übernommen")
 settings.mailboxes = mailbox_store.load()
 
+
+def known_mailboxes() -> set[str]:
+    try:
+        return set(json.loads(db.meta_get("mailbox_names") or "[]"))
+    except (TypeError, ValueError):
+        return set()
+
+
+def remember_mailboxes(names: set[str]) -> None:
+    db.meta_set("mailbox_names", json.dumps(sorted(names)))
+
+
+def missing_mailboxes() -> list[str]:
+    """Früher eingerichtete Postfächer ohne Zugangsdaten: Backups enthalten sie absichtlich nicht."""
+    return sorted(known_mailboxes() - {b.get("name") or "" for b in mailbox_store.load()})
+
+
+if settings.mailboxes:
+    remember_mailboxes(known_mailboxes() | {b["name"] for b in settings.mailboxes if b.get("name")})
+
 importer = Importer(db, lambda: tmdb, on_change=changed, notify=ha_notifier(), settings=settings)
 
 
@@ -719,7 +739,7 @@ async def settings_page(request: Request, importiert: int | None = None, meldung
     ai = ai_task_entity() or next((e for e, _ in ents["ai_task"] if "claude" in e), "") or \
         (ents["ai_task"][0][0] if ents["ai_task"] else "")
     return render(request, "settings.html", konten=db.accounts(), ich=request.state.uid, stats=db.stats(), mqtt_on=mqtt.ready.is_set(), tags=db.tags(),
-                  mailboxes=mailbox_store.public(), legacy_mailboxes=legacy_mailboxes,
+                  mailboxes=mailbox_store.public(), legacy_mailboxes=legacy_mailboxes, missing_mailboxes=missing_mailboxes(),
                   mail_interval=settings.mail_interval, last_sync=db.meta_get("last_sync"), importiert=importiert,
                   postfach=postfach,
                   player=cfg, ents=ents, avr_sources=sources.get(cfg["avr"], []), ha_error=ha_error, ai_task=ai,
@@ -743,6 +763,7 @@ async def save_mailbox(request: Request, name: str = Form(""), host: str = Form(
                        username: str = Form(...), password: str = Form(""), folder: str = Form("INBOX")):
     try:
         settings.mailboxes = mailbox_store.save(name, host, port, username, password, folder)
+        remember_mailboxes(known_mailboxes() | {b["name"] for b in settings.mailboxes})
     except MailboxError as e:
         return go(request, "/einstellungen?postfach=" + quote(str(e)) + "#postfaecher")
     return go(request, "/einstellungen?postfach=gespeichert#postfaecher")
@@ -751,7 +772,14 @@ async def save_mailbox(request: Request, name: str = Form(""), host: str = Form(
 @app.post("/postfaecher/loeschen")
 async def delete_mailbox(request: Request, name: str = Form(...)):
     settings.mailboxes = mailbox_store.remove(name)
+    remember_mailboxes(known_mailboxes() - {name})
     return go(request, "/einstellungen?postfach=entfernt#postfaecher")
+
+
+@app.post("/postfaecher/vergessen")
+async def forget_missing_mailboxes(request: Request):
+    remember_mailboxes({b["name"] for b in mailbox_store.load() if b.get("name")})
+    return go(request, "/einstellungen#postfaecher")
 
 
 @app.get("/einstellungen/linktest", response_class=HTMLResponse)
@@ -1051,6 +1079,7 @@ async def split_save(request: Request, movie_id: int):
 async def import_page(request: Request, meldung: str = ""):
     return render(request, "import.html", items=db.list_imports("pending"), counts=db.import_counts(),
                   recent=db.list_imports("imported", limit=15), mailboxes=mailbox_store.public(),
+                  missing_mailboxes=missing_mailboxes(),
                   last_sync=db.meta_get("last_sync"), sync_error=db.meta_get("last_sync_error"),
                   busy=importer.lock.locked(), meldung=meldung, page="import")
 

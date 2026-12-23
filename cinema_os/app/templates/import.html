@@ -7,6 +7,7 @@
   <h1>Import</h1>
   <p class="muted">Kaufbelege von Apple und Amazon. Eindeutige Käufe landen direkt in der Sammlung, alles andere hier in der Prüfliste.</p>
   {% if meldung %}<div class="notice" style="margin-top:18px">{{ meldung }}</div>{% endif %}
+  {% if missing_mailboxes %}<div class="notice err" style="margin-top:18px">Zugangsdaten fehlen für: {{ missing_mailboxes|join(", ") }}. Nach einer Wiederherstellung ist das normal, denn Backups enthalten sie nicht. <a href="{{ base }}/einstellungen#postfaecher">Neu eintragen →</a></div>{% endif %}
   {% if sync_error %}<div class="notice err" style="margin-top:18px">Letzter Abruf: {{ sync_error }}</div>{% endif %}
 
   <div class="import-top">
@@ -32,7 +33,7 @@
         <ul class="small muted">
           <li>Gesucht wird nur nach Mails von Apple, Prime Video und Amazon-Bestellungen. Bei Apple wird der Text nur geladen, wenn der Betreff nach Rechnung klingt. Mails werden nie verändert oder gelöscht.</li>
           <li>Technisch öffnet ein Mail-Passwort trotzdem das <b>ganze Postfach</b>. Nimm deshalb ein App-Passwort deines Anbieters: Das kannst du jederzeit einzeln widerrufen.</li>
-          <li>Beim einmaligen Abruf wird das Passwort nicht gespeichert. Dauerhaft eingerichtete Postfächer liegen unverschlüsselt im Datenordner der App und damit auch in Home-Assistant-Backups.</li>
+          <li>Beim einmaligen Abruf wird das Passwort nicht gespeichert. Dauerhaft eingerichtete Postfächer liegen unverschlüsselt im Datenordner der App. In Backups sind sie nicht enthalten: Nach einer Wiederherstellung trägst du sie neu ein.</li>
           <li>Ganz ohne Zugang: Belege als Datei hochladen. Für den Dauerbetrieb am sichersten: ein eigenes Postfach, in das nur Kaufbelege umgeleitet werden.</li>
         </ul></details>
       <p class="small muted">Regelmäßig abrufen? Postfach dauerhaft einrichten unter <a href="{{ base }}/einstellungen#postfaecher">Setup → Postfächer</a>.</p>
