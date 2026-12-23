@@ -1,5 +1,6 @@
 """Cinema OS – Web-App (FastAPI, servergerendert, läuft hinter HA Ingress)."""
 import asyncio
+import hashlib
 import json
 import re
 from html import escape
@@ -1440,6 +1441,15 @@ async def api_fill_prices(request: Request):
     except ValueError:
         return JSONResponse({"error": "JSON erwartet"}, status_code=400)
     items = body.get("items") if isinstance(body, dict) else None
+    lines = body.get("lines") if isinstance(body, dict) else None
+    if isinstance(lines, str):          # Kurzform „id preis jjmmtt;…“, mit Prüfsumme gegen Übertragungsfehler
+        if hashlib.sha256(lines.encode()).hexdigest()[:12] != body.get("check"):
+            return JSONResponse({"error": "Prüfsumme stimmt nicht"}, status_code=400)
+        try:
+            items = [{"id": int(i), "price": float(p), "date": f"20{d[:2]}-{d[2:4]}-{d[4:6]}"}
+                     for i, p, d in (x.split() for x in lines.split(";") if x.strip())]
+        except ValueError:
+            return JSONResponse({"error": "lines: „id preis jjmmtt;…“ erwartet"}, status_code=400)
     if not isinstance(items, list) or not items or len(items) > 1000:
         return JSONResponse({"error": "items: 1–1000 Einträge"}, status_code=400)
     dry = bool(body.get("dry_run"))

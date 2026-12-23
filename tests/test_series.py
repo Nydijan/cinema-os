@@ -190,3 +190,9 @@ def test_fill_prices_only_empty(client):
     imp = {"price": 9.99, "purchase_date": "2019-05-08", "order_id": "D01-1"}
     assert client.main.importer._fill_edition(mid, imp, "kauf", None, False) is True
     assert client.post("/api/preise", json={"items": []}).status_code == 400
+    c = db.add_edition(mid, {"source": "uhd", "kind": "kauf"})
+    lines = f"{c} 12.5 210306"
+    import hashlib
+    assert client.post("/api/preise", json={"lines": lines, "check": "falsch"}).status_code == 400
+    ok = client.post("/api/preise", json={"lines": lines, "check": hashlib.sha256(lines.encode()).hexdigest()[:12]}).json()
+    assert ok["counts"] == {"ergänzt": 1} and db.get_edition(c)["purchase_date"] == "2021-03-06"

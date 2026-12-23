@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.6
+
+- Preis-Nachtrag prüft die Daten per Prüfsumme auf Übertragungsfehler.
+
 ## 1.0.5
 
 - Preise, Kaufdaten und Bestellnummern lassen sich gesammelt nachtragen, zum Beispiel aus dem Amazon-Datenexport. Es werden nur leere Felder gefüllt.
