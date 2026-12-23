@@ -271,3 +271,51 @@ def test_bar_settings_sensor_and_vhs(client):  # noqa: F811
               "gespielt": 5000, "disc": False, "licht": {}}
     assert "Heute gesehen" in client.get("/kino").text
     assert "kinobar" not in client.post("/kino/gesehen").text and db.get_movie(m)["watched_at"]
+
+
+def test_bar_really_stops_and_pauses(kino, monkeypatch):
+    from app import ha, kino as kmod
+    h, base, reagiert = kino.haus, kino.haus.call, [True]
+
+    async def call(domain, service, data, **k):
+        await base(domain, service, data, **k)
+        if reagiert[0] and service in ("media_pause", "media_play"):
+            h.tv("paused" if service == "media_pause" else "playing")
+
+    async def schnell(sek):
+        h.t += sek
+    monkeypatch.setattr(ha, "call", call); monkeypatch.setattr(kmod, "_sleep", schnell)
+    tv = lambda: [(c[1], c[2].get("command")) for c in h.calls if c[0] in ("media_player", "remote")]  # noqa: E731
+
+    async def go():
+        await kino.auf(); h.tv("playing"); await kino.lauf(6)
+        await kino.toggle("pause"); await kino.lauf(2)
+        assert kino.s["zustand"] == "pausiert" and h.licht(WZ) == 10                    # Licht ohne Wartezeit
+        await kino.toggle("laeuft"); await kino.lauf(4)
+        assert kino.s["zustand"] == "laeuft" and h.licht(WZ) == 0
+        h.calls.clear(); await kino.stop()
+        assert tv() == [("media_pause", None), ("send_command", "home")]
+        assert kino.s["zustand"] == "beendet" and kino.s["text"] == "Beendet" and h.licht(WZ) == 50
+
+        await kino.auf(); h.tv("playing"); await kino.lauf(6)                          # Apple TV reagiert nicht
+        reagiert[0] = False; await kino.stop()
+        assert "nicht anhalten" in kino.s["text"] and not kino.active()
+
+        reagiert[0] = True
+        await kino.auf(); h.tv("playing"); await kino.lauf(6)                          # inzwischen läuft YouTube
+        h.tv("playing", "YouTube"); h.calls.clear(); await kino.toggle("pause"); await kino.stop()
+        assert tv() == [] and not kino.active()
+
+        await kino.auf("bluray"); h.calls.clear(); await kino.stop()
+        assert tv() == []
+    asyncio.run(go())
+
+
+def test_bar_buttons(client):  # noqa: F811
+    kino, m = client.main.kino, client.main.db.add_movie({"title": "Leiste"})
+    for zustand, disc, da, weg in (("laeuft", False, (">Pause<", ">Beenden<"), (">Weiter<",)), ("pausiert", False, (">Weiter<", ">Beenden<"), (">Pause<",)),
+                                   ("geoeffnet", False, (">Abbrechen<",), (">Pause<", ">Beenden<")), ("laeuft", True, (">Pause<", ">Fertig<"), (">Beenden<",))):
+        kino.s = {"film": m, "titel": "Leiste", "ausgabe": 1, "zustand": zustand, "text": "", "beginn": kino.clock(), "disc": disc, "gespielt": 0, "licht": {}}
+        page = client.get("/kino").text
+        assert all(x in page for x in da) and not any(x in page for x in weg), zustand
+    kino.s = None

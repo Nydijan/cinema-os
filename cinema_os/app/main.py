@@ -819,7 +819,7 @@ async def kino_action(request: Request, aktion: str):
     if aktion == "ende":
         await kino.stop()
     elif aktion in ("laeuft", "pause"):
-        await kino.manual(aktion)
+        await (kino.manual(aktion) if (kino.s or {}).get("disc") else kino.toggle(aktion))
     elif aktion in ("gesehen", "weg") and not kino.active():
         if aktion == "gesehen" and kino.visible():
             db.watched_today(kino.s["film"])

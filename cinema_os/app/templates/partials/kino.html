@@ -4,10 +4,11 @@
   <span class="kdot {{ k.zustand }}"></span>
   <div class="ktext"><a href="{{ base }}/film/{{ k.film }}"><b>{{ k.titel }}</b></a><span>{{ k.text }}</span></div>
   <div class="kact">
-    {% macro knopf(a, t, gold=False) %}<button class="btn sm{{ ' gold' if gold }}" hx-post="{{ base }}/kino/{{ a }}" hx-target="#kino" hx-swap="outerHTML">{{ t }}</button>{% endmacro %}
+    {% macro knopf(a, t, gold=False) %}<button class="btn sm{{ ' gold' if gold }}" hx-post="{{ base }}/kino/{{ a }}" hx-target="#kino" hx-swap="outerHTML" hx-disabled-elt="this">{{ t }}</button>{% endmacro %}
     {% if aktiv %}
-      {% if k.disc %}{% if k.zustand == 'laeuft' %}{{ knopf('pause', 'Pause') }}{% else %}{{ knopf('laeuft', 'Film läuft', True) }}{% endif %}{% endif %}
-      {{ knopf('ende', 'Beenden') }}
+      {% if k.disc %}{% if k.zustand == 'laeuft' %}{{ knopf('pause', 'Pause') }}{% else %}{{ knopf('laeuft', 'Film läuft', True) }}{% endif %}
+      {% elif k.zustand == 'laeuft' %}{{ knopf('pause', 'Pause') }}{% elif k.zustand == 'pausiert' %}{{ knopf('laeuft', 'Weiter', True) }}{% endif %}
+      {{ knopf('ende', 'Fertig' if k.disc else 'Beenden' if k.zustand in ('laeuft', 'pausiert') else 'Abbrechen') }}
     {% else %}
       {% if k.zustand == 'beendet' and (k.gespielt > 600 or k.disc) %}{{ knopf('gesehen', 'Heute gesehen' ~ (' (beide)' if beide else ''), True) }}{% endif %}
       {{ knopf('weg', 'Schließen') }}

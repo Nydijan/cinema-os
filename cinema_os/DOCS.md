@@ -49,7 +49,8 @@ Wünsche gelten für alle Profile. Preise vergleicht Cinema OS nicht, die Wunsch
 
 Startest du einen Film aus Cinema OS, begleitet die App ihn bis zum Ende. Unter **Setup → Wiedergabe** wählst du, welche Lampen im Film ausgehen und welche in der Pause leuchtet. Normales Fernsehen und Filme, die du direkt am Apple TV startest, lösen nichts aus.
 
-- Play und Pause meldet das Apple TV. Bei Discs meldet kein Gerät etwas, dafür gibt es Knöpfe in der Leiste.
+- **Pause**, **Weiter** und **Beenden** in der Leiste steuern das Apple TV. „Beenden“ hält den Film an, geht zum Startbildschirm und stellt das Licht wieder her. Läuft inzwischen eine andere App, bleibt sie unberührt.
+- Play und Pause per Fernbedienung meldet das Apple TV. Bei Discs meldet kein Gerät etwas, dafür gibt es Knöpfe in der Leiste. Sie steuern nur das Licht, den Player bedienst du selbst.
 - Steuert eine eigene Automation dieselben Lampen, etwa bei Sonnenuntergang, ergänze dort die Bedingung, dass `binary_sensor.cinema_os_film_laeuft` nicht `on` ist. Cinema OS holt das Nachtlicht nach dem Film nach, wenn du dafür eine Helligkeit einträgst.
 
 ## Datensicherung

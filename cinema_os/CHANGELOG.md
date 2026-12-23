@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.4
+
+- Cinema Mode: „Beenden“ hält den Film auf dem Apple TV jetzt wirklich an und geht zum Startbildschirm. Vorher endete nur die Lichtsteuerung.
+- Neue Knöpfe „Pause“ und „Weiter“ in der Leiste. Vor dem Filmstart heißt der Knopf „Abbrechen“, bei Discs „Fertig“.
+
 ## 1.2.3
 
 - Startseite: alle Kennzahlen in einer Leiste aus gleich großen Kacheln. Disc-Formate stehen jetzt neben Apple TV und Prime Video.

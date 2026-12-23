@@ -31,6 +31,7 @@ class Kino:
     def __init__(self, db, publish=lambda on: None, clock=time.time):
         self.db, self.publish, self.clock = db, publish, clock
         self.task: asyncio.Task | None = None
+        self.stopping = False
         try:
             self.s: dict | None = json.loads(db.meta_get("kino") or "null")
         except ValueError:
@@ -104,10 +105,62 @@ class Kino:
                 pass
 
     async def stop(self) -> None:
-        """„Beenden“: auch noch ausstehende Startbefehle entfallen."""
-        if self.active():
+        """Film anhalten und Cinema Mode beenden. Noch ausstehende Startbefehle entfallen."""
+        if not self.active() or self.stopping:
+            return
+        self.stopping = True
+        try:
             await self._cancel()
-            await self._finish("beendet")
+            halted = await self._halt()
+            await self._finish("beendet", None if halted else
+                               "Cinema Mode beendet. Der Film ließ sich nicht anhalten, bitte mit der Fernbedienung stoppen.")
+        finally:
+            self.stopping = False
+
+    async def _playing_kind(self, cfg: dict) -> str:
+        return self._kind(await ha.state(cfg["apple_media"]))
+
+    async def _halt(self) -> bool:
+        """Pause, dann zurück zum Startbildschirm. Läuft etwas anderes, wird nichts gesendet."""
+        if self.s["disc"] or self.s["zustand"] == "startet":
+            return True
+        cfg = player.load(self.db)
+        kind = await self._playing_kind(cfg)
+        if kind not in ("spielt", "pause"):
+            return True
+        if kind == "spielt":
+            try:
+                await ha.call("media_player", "media_pause", {"entity_id": cfg["apple_media"]})
+            except ha.HAError as e:
+                log.info("Pause: %s", e)
+            for _ in range(4):
+                await _sleep(1)
+                kind = await self._playing_kind(cfg)
+                if kind != "spielt":
+                    break
+        if cfg["apple_remote"] and kind in ("spielt", "pause"):
+            try:
+                await ha.call("remote", "send_command", {"entity_id": cfg["apple_remote"], "command": "home"})
+                if kind == "spielt":
+                    await _sleep(2)
+                    kind = await self._playing_kind(cfg)
+            except ha.HAError as e:
+                log.info("Startbildschirm: %s", e)
+        return kind != "spielt"
+
+    async def toggle(self, what: str) -> None:
+        """Pause und Weiter aus der Leiste. Zustand und Licht folgen, sobald das Apple TV es meldet."""
+        if not self.active() or self.stopping or self.s["disc"]:
+            return
+        cfg = player.load(self.db)
+        want, service = ("spielt", "media_pause") if what == "pause" else ("pause", "media_play")
+        if await self._playing_kind(cfg) != want:
+            return
+        try:
+            await ha.call("media_player", service, {"entity_id": cfg["apple_media"]})
+            self.s["knopf"] = self.clock()                # gewollte Pause: Licht ohne Wartezeit
+        except ha.HAError as e:
+            self.s["text"] = f"Apple TV reagiert nicht: {e}"
 
     async def _finish(self, zustand: str, text: str | None = None) -> None:
         self.s["ende"] = self.clock()
@@ -194,7 +247,7 @@ class Kino:
         if z == "laeuft":
             if kind == "spielt":
                 s["gespielt"] += delta
-            elif kind in ("pause", "leer") and dauer >= PAUSE_AFTER:
+            elif kind in ("pause", "leer") and (dauer >= PAUSE_AFTER or (kind == "pause" and now - s.get("knopf", 0) < 15)):
                 if kind == "leer" and self.nearly_done():
                     return await self._finish("beendet", "Film zu Ende")
                 self._set("pausiert")
