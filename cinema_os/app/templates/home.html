@@ -17,6 +17,10 @@
     [(stats.uhd, 'in 4K', None, False), (stats.unwatched, 'ungesehen', base ~ '/sammlung?status=ungesehen&art=movie', False)],
     [(stats.apple, 'Apple TV', base ~ '/sammlung?source=apple', False), (stats.amazon, 'Prime Video', base ~ '/sammlung?source=amazon', False)],
   ] %}
+  <div class="quellen">
+    {% for q in stats.sources if q.key not in ('apple', 'amazon') %}<a class="quelle" href="{{ base }}/sammlung?source={{ q.key }}"><b>{{ q.count }}</b> {{ q.label }}</a>{% endfor %}
+    {% if stats.value_total %}<a class="quelle wert" href="{{ base }}/einstellungen" title="Kaufpreise plus Schätzwerte für Versionen ohne Preis"><b>{{ '≈ ' if stats.value_estimated }}{{ "{:,}".format(stats.value_total|round|int).replace(",", ".") }} €</b> Sammlungswert</a>{% endif %}
+  </div>
   <div class="home-cols">
     {% for pair in pairs %}
     {% set g = galleries[loop.index0] if galleries|length > loop.index0 else none %}

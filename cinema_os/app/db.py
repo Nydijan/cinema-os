@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import profiles, wishes
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS movies (
@@ -204,6 +204,11 @@ class Database(profiles.ProfileStore, wishes.WishStore):
                 c.execute("ALTER TABLE editions ADD COLUMN ean TEXT")
             if "season" not in cols:
                 c.execute("ALTER TABLE editions ADD COLUMN season TEXT")
+            if "est_price" not in cols:                    # Schätzwert, getrennt vom echten Kaufpreis
+                c.execute("ALTER TABLE editions ADD COLUMN est_price REAL")
+                c.execute("ALTER TABLE editions ADD COLUMN est_source TEXT")
+            if "watch_count" not in {r["name"] for r in c.execute("PRAGMA table_info(profile_movies)")}:
+                c.execute("ALTER TABLE profile_movies ADD COLUMN watch_count INTEGER NOT NULL DEFAULT 0")
             if "collection_id" not in {r["name"] for r in c.execute("PRAGMA table_info(movies)")}:
                 c.execute("ALTER TABLE movies ADD COLUMN collection_id INTEGER")
             if "keywords" not in {r["name"] for r in c.execute("PRAGMA table_info(movies)")}:
@@ -675,8 +680,8 @@ class Database(profiles.ProfileStore, wishes.WishStore):
         with self.conn() as c:
             cur = c.execute(
                 """INSERT INTO editions (movie_id, source, kind, purchase_date, price, order_id, store_id,
-                   video, hdr, audio, cut, steelbook, deep_link, note, created_at, ean, season)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   video, hdr, audio, cut, steelbook, deep_link, note, created_at, ean, season, est_price, est_source)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     movie_id, data.get("source", "other"), data.get("kind", "kauf"),
                     data.get("purchase_date") or None, data.get("price"), data.get("order_id") or None,
@@ -684,6 +689,7 @@ class Database(profiles.ProfileStore, wishes.WishStore):
                     data.get("audio") or None, data.get("cut") or None, int(bool(data.get("steelbook"))),
                     data.get("deep_link") or None, data.get("note") or None, now(), data.get("ean") or None,
                     (str(data.get("season")).strip()[:20] or None) if data.get("season") else None,
+                    data.get("est_price"), data.get("est_source") or None,
                 ),
             )
             c.execute("UPDATE movies SET updated_at=? WHERE id=?", (now(), movie_id))
@@ -720,6 +726,11 @@ class Database(profiles.ProfileStore, wishes.WishStore):
             c.execute("UPDATE movies SET updated_at=? WHERE id=(SELECT movie_id FROM editions WHERE id=?)",
                       (now(), edition_id))
 
+    def set_estimate(self, edition_id: int, price: float | None, source: str | None) -> bool:
+        with self.conn() as c:
+            return c.execute("UPDATE editions SET est_price=?, est_source=? WHERE id=?",
+                             (price, source if price is not None else None, edition_id)).rowcount > 0
+
     def delete_edition(self, edition_id: int) -> None:
         with self.conn() as c:
             c.execute("DELETE FROM editions WHERE id=?", (edition_id,))
@@ -749,6 +760,17 @@ class Database(profiles.ProfileStore, wishes.WishStore):
                 "pending": one("SELECT COUNT(*) FROM imports WHERE status='pending'")
                            + one("SELECT COUNT(*) FROM editions WHERE kind='offen'"),
                 "value": round(one("SELECT COALESCE(SUM(price),0) FROM editions WHERE kind!='leihe'"), 2),
+                "value_estimated": round(one("SELECT COALESCE(SUM(est_price),0) FROM editions "
+                                             "WHERE kind!='leihe' AND price IS NULL"), 2),
+                "value_total": round(one("SELECT COALESCE(SUM(COALESCE(price, est_price)),0) FROM editions "
+                                         "WHERE kind!='leihe'"), 2),
+                "est_researched": one("SELECT COUNT(*) FROM editions WHERE kind!='leihe' AND price IS NULL "
+                                      "AND est_source='recherche'"),
+                "est_guideline": one("SELECT COUNT(*) FROM editions WHERE kind!='leihe' AND price IS NULL "
+                                     "AND est_price IS NOT NULL AND COALESCE(est_source,'')!='recherche'"),
+                "sources": [{"key": k, "label": v, "count": n} for k, v in SOURCES.items()
+                            for n in [one("SELECT COUNT(DISTINCT movie_id) FROM editions WHERE source=? "
+                                          "AND kind!='leihe'", k)] if n and k != "other"],
                 "latest_title": latest["title"] if latest else None,
                 "latest_source": SOURCES.get(latest["source"]) if latest else None,
                 "latest_id": latest["id"] if latest else None,

@@ -69,7 +69,7 @@ class Kino:
         self.s = {"film": movie["id"], "titel": movie["title"], "ausgabe": edition["id"], "quelle": edition["source"],
                   "laufzeit": (movie.get("runtime") or 0) * 60 if movie.get("media") != "tv" else 0,
                   "disc": link is None, "beginn": now, "roh": None, "roh_seit": now, "gespielt": 0, "tick": now,
-                  "licht": {}, "sonne": None, **carry}
+                  "sicht": list(self.db.view()), "licht": {}, "sonne": None, **carry}
         self._set("disc" if link is None else "startet")
         self.task = asyncio.create_task(self._run(cfg, link))
         return True
@@ -111,6 +111,8 @@ class Kino:
 
     async def _finish(self, zustand: str, text: str | None = None) -> None:
         self.s["ende"] = self.clock()
+        if zustand != "fehler" and not self.s.get("disc") and self.nearly_done():
+            self.db.count_view(self.s["film"], 1, tuple(self.s.get("sicht") or ()) or None, dedupe=True)
         self._set(zustand, text)
         await self._restore()
         self._save()

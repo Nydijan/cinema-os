@@ -15,7 +15,9 @@
       <dt>TMDB</dt><dd>{{ 'verbunden' if tmdb_on else 'kein Token hinterlegt' }}</dd>
       <dt>Sensoren (MQTT)</dt><dd>{{ 'aktiv' if mqtt_on else 'nicht verbunden' }}</dd>
       <dt>Filme</dt><dd>{{ stats.movies }}</dd>
-      <dt>Bekannte Kaufpreise</dt><dd>{{ stats.value|euro }}</dd>
+      <dt>Sammlungswert</dt><dd>{{ '≈ ' if stats.value_estimated }}{{ stats.value_total|euro }}</dd>
+      <dt>davon Kaufpreise</dt><dd>{{ stats.value|euro }}</dd>
+      {% if stats.value_estimated %}<dt>davon geschätzt</dt><dd>{{ stats.value_estimated|euro }} · {{ stats.est_researched }} recherchiert, {{ stats.est_guideline }} Richtwert</dd>{% endif %}
       <dt>Mail-Import</dt><dd>{% if mailboxes %}{{ mailboxes|length }} Postfach{{ 'er' if mailboxes|length > 1 }} · letzter Abruf {{ last_sync|zeit }} · {{ 'alle %d Minuten'|format(mail_interval) if mail_interval else 'nur auf Knopfdruck' }}{% else %}kein Postfach eingerichtet{% endif %} · <a href="{{ base }}/import">Prüfliste</a></dd>
     </dl>
     <p class="muted small">TMDB-Token, Sprache und Region stellst du in Home Assistant ein: Einstellungen → Apps → Cinema OS → Konfiguration. Postfächer verwaltest du hier.</p>

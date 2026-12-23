@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0
+- Sammlungswert auf der Startseite: Kaufpreise plus Schätzwerte für Versionen ohne Preis (eigenes Feld, `POST /api/schaetzpreise`)
+- Quellen-Zeile mit UHD Blu-ray, Blu-ray, DVD und VHS
+- „x-mal gesehen“: automatisch ab 80 % Laufzeit im Cinema Mode, per + und − auf der Filmseite
+
 ## 1.0.6
 
 - Preis-Nachtrag prüft die Daten per Prüfsumme auf Übertragungsfehler.

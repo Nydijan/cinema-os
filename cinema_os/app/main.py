@@ -466,6 +466,8 @@ async def delete_edition(request: Request, movie_id: int, edition_id: int):
 async def toggle_watched(request: Request, movie_id: int, wann: str = Form("")):
     if wann == "heute":
         db.watched_today(movie_id)
+    elif wann in ("plus", "minus"):
+        db.count_view(movie_id, 1 if wann == "plus" else -1)
     else:
         db.toggle_watched(movie_id)
     changed()
@@ -1480,6 +1482,35 @@ async def api_fill_prices(request: Request):
     if not dry:
         changed()
     return JSONResponse({"counts": counts, "sum": round(total, 2), "problems": problems[:50]})
+
+
+@app.post("/api/schaetzpreise")
+async def api_estimates(request: Request):
+    """Schätzwerte für Versionen ohne Kaufpreis setzen; echte Preise bleiben unberührt."""
+    try:
+        body = await request.json()
+    except ValueError:
+        return JSONResponse({"error": "JSON erwartet"}, status_code=400)
+    items = body.get("items") if isinstance(body, dict) else None
+    if not isinstance(items, list) or not items or len(items) > 500:
+        return JSONResponse({"error": "items: 1–500 Einträge"}, status_code=400)
+    done, bad = 0, []
+    for it in items:
+        try:
+            eid = int(it["edition_id"])
+            price = None if it.get("price") is None else float(it["price"])
+            if price is not None and not 0 <= price <= 5000:
+                raise ValueError
+        except (KeyError, TypeError, ValueError):
+            bad.append(it)
+            continue
+        source = "recherche" if it.get("source") == "recherche" else "richtwert"
+        if db.set_estimate(eid, price, source):
+            done += 1
+        else:
+            bad.append(it)
+    changed()
+    return JSONResponse({"gesetzt": done, "fehler": bad[:20]})
 
 
 @app.get("/api/stats")

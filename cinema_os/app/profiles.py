@@ -8,7 +8,7 @@ import re
 import sqlite3
 from contextlib import contextmanager
 from contextvars import ContextVar
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
 SICHT: ContextVar[tuple[int, ...] | None] = ContextVar("cinema_sicht", default=None)
@@ -212,9 +212,11 @@ class ProfileStore:
                 r = rows.get((m["id"], pid)) or {}
                 m["personen"].append({"id": pid, "name": people[pid]["name"], "color": people[pid]["color"],
                                       "aktiv": pid in view, "stars": r.get("stars"), "watched": bool(r.get("watched")),
-                                      "watched_at": r.get("watched_at"), "not_for_me": bool(r.get("not_for_me"))})
+                                      "watched_at": r.get("watched_at"), "not_for_me": bool(r.get("not_for_me")),
+                                      "count": max(r.get("watch_count") or 0, int(bool(r.get("watched"))))})
             mine = [p for p in m["personen"] if p["aktiv"]]
             m["watched"] = int(all(p["watched"] for p in mine))
+            m["watch_count"] = max((p["count"] for p in mine), default=0)
             m["not_for_me"] = any(p["not_for_me"] for p in mine)
             m["watched_at"] = max((p["watched_at"] for p in mine if p["watched_at"]), default=None) if m["watched"] else None
         return movies
@@ -257,12 +259,28 @@ class ProfileStore:
                 if on:
                     self._upsert(c, pid, movie_id, watched=1, skipped=None)
                 else:
-                    self._upsert(c, pid, movie_id, watched=0, watched_at=None)
+                    self._upsert(c, pid, movie_id, watched=0, watched_at=None, watch_count=0)
 
     def watched_today(self, movie_id: int) -> None:
+        """Zählt eine Sichtung, höchstens eine innerhalb von 12 Stunden (Automatik + Knopf = einmal)."""
+        self.count_view(movie_id, 1, dedupe=True)
+
+    def count_view(self, movie_id: int, step: int = 1, profiles: tuple[int, ...] | None = None,
+                   dedupe: bool = False) -> None:
+        limit = (datetime.now(timezone.utc) - timedelta(hours=12)).isoformat(timespec="seconds")
         with self.conn() as c:
-            for pid in self.view():
-                self._upsert(c, pid, movie_id, watched=1, watched_at=now(), skipped=None)
+            for pid in profiles or self.view():
+                r = c.execute("SELECT watched, watched_at, watch_count FROM profile_movies WHERE profile_id=? "
+                              "AND movie_id=?", (pid, movie_id)).fetchone()
+                seen = max(r["watch_count"], r["watched"]) if r else 0       # altes „Gesehen“ zählt einmal
+                if step > 0:
+                    if dedupe and r and seen and (r["watched_at"] or "") > limit:
+                        continue
+                    self._upsert(c, pid, movie_id, watched=1, watched_at=now(), watch_count=seen + 1, skipped=None)
+                elif seen > 1:
+                    self._upsert(c, pid, movie_id, watched=1, watch_count=seen - 1)
+                elif seen:
+                    self._upsert(c, pid, movie_id, watched=0, watched_at=None, watch_count=0)
 
     def next_to_rate(self, profile_id: int) -> tuple[int | None, dict]:
         """Nächster Titel der Schnellbewertung: erst Gesehenes und eigene Kategorien, dann bekannte Titel."""
@@ -286,11 +304,11 @@ class ProfileStore:
     def _merge(self, c, r: dict) -> None:
         stars = r.get("stars") if isinstance(r.get("stars"), int) and 1 <= r["stars"] <= 10 else None
         c.execute(
-            """INSERT INTO profile_movies (profile_id, movie_id, stars, watched, watched_at, not_for_me, skipped, updated_at)
-               VALUES (?,?,?,?,?,?,?,?) ON CONFLICT (profile_id, movie_id) DO UPDATE SET
+            """INSERT INTO profile_movies (profile_id, movie_id, stars, watched, watched_at, not_for_me, skipped, updated_at,
+               watch_count) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT (profile_id, movie_id) DO UPDATE SET
                stars=COALESCE(stars, excluded.stars), watched=MAX(watched, excluded.watched),
                watched_at=COALESCE(watched_at, excluded.watched_at), not_for_me=MAX(not_for_me, excluded.not_for_me),
-               skipped=COALESCE(skipped, excluded.skipped)""",
+               skipped=COALESCE(skipped, excluded.skipped), watch_count=MAX(watch_count, excluded.watch_count)""",
             (r["profile_id"], r["movie_id"], stars, int(bool(r.get("watched"))), r.get("watched_at"),
              int(bool(r.get("not_for_me"))), r.get("skipped") if r.get("skipped") in SKIPS else None,
-             r.get("updated_at") or now()))
+             r.get("updated_at") or now(), r.get("watch_count") if isinstance(r.get("watch_count"), int) else 0))
